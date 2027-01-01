@@ -42,7 +42,7 @@ func fit_motion(parent:Node3D,model:Node3D)->bool:
 		if mesh_part.mesh==null:continue
 		var b:AABB=(parent.global_transform.affine_inverse()*mesh_part.global_transform)*mesh_part.get_aabb()
 		bounds=b if bounds.size==Vector3.ZERO else bounds.merge(b)
-	if bounds.size.y<.01:
+	if bounds.size.y<1.6 or bounds.size.y>2.05 or bounds.size.x>.87 or bounds.size.x<.34 or bounds.size.z<.18 or bounds.size.z>.68:
 		model.queue_free()
 		return false
 	var factor:=1.79/bounds.size.y
@@ -60,7 +60,7 @@ func fit_motion(parent:Node3D,model:Node3D)->bool:
 			var original:=part.get_active_material(index) as BaseMaterial3D
 			if original!=null:
 				mat.set_shader_parameter("base_color",original.albedo_color)
-				mat.set_shader_parameter("painted",original.vertex_color_use_as_albedo)
+				mat.set_shader_parameter("painted",true)
 				if original.albedo_texture!=null:
 					mat.set_shader_parameter("cloth",original.albedo_texture)
 					mat.set_shader_parameter("textured",true)

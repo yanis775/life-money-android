@@ -95,19 +95,11 @@ def attempt(job):
         else:surface(job)
     except Exception as e:print('ASSET_MISSING',str(job),repr(e),flush=True)
 def people():
-    import struct
+    from figures import generate
     directory=root/'people'
     directory.mkdir(exist_ok=True)
-    for name,slug in [('player','locomotion-collection-jordan-3d-person-animated-911f1584'),('avery','relaxed-stance-3d-person-standing-139755ea'),('riley','riley-3d-person-woman-standing-8d40398f')]:
-        try:
-            data=get('https://www.innerscene.com/api/library/'+slug+'/download')
-            assert data[:4]==b'glTF' and len(data)==struct.unpack_from('<I',data,8)[0],len(data)
-            n=struct.unpack_from('<I',data,12)[0]
-            doc=json.loads(data[20:20+n])
-            assert all('uri' not in b for b in doc['buffers']+doc.get('images',[]))
-            print('PERSON_OK',name,len(data),[a.get('name') for a in doc.get('animations',[])])
-            (directory/(name+'.glb')).write_bytes(data)
-        except Exception as e:print('PERSON_MISSING',name,repr(e))
+    for index,name in enumerate(['player','avery','riley']):
+        generate(directory/(name+'.glb'),index)
 def scan_with_fallback(key,choices):
     for surface_name in choices:
         try:

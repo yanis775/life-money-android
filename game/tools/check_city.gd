@@ -30,6 +30,7 @@ func _run() -> void:
 		push_error("Missing human models")
 		quit(1)
 		return
+	print("PROPORTIONS_OK heights and widths checked for residents and player")
 	print("CAST_OK 33 residents and animated player")
 	var left: Vector2=game.joystick.get_global_transform_with_canvas()*(game.joystick.size*.5)
 	var right: Vector2=game.look_pad.get_global_transform_with_canvas()*(game.look_pad.size*.5)

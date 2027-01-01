@@ -6,4 +6,5 @@ Gauche pour marcher, droite pour regarder (haut vers le ciel, bas vers le sol). 
 
 Crédits des données importées par tools/v2_assets.py : Poly Haven (CC0), Leafy Grass, Red Brick, Bark Brown 01, Concrete Wall 004, Palermo Park, Grass Medium 01. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. CMU Graphics Lab, 07_01, conversion BVH par Bruce Hahne, miroir una-dinosauria/cmu-mocap.
 
-V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree Small 02, alternatives Dirt Aerial 02, Roof Tiles, Painted Plaster Wall, Shrub 04). Innerscene / MakeHuman CC0, Jordan Locomotion, Avery Relaxed Stance, Riley Standing.
+V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree Small 02, alternatives Dirt Aerial 02, Roof Tiles, Painted Plaster Wall, Shrub 04). 
+2.2.1 — Modèles humains originaux générés par figures.py, cycle de marche adapté aux proportions des personnages. Les contrôles de taille font partie du test automatique.

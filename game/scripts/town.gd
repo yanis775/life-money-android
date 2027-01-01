@@ -735,6 +735,11 @@ func resident(pos: Vector3) -> void:
 		human.rotation.y=-1.96+sin(population*3.1)*.35
 		human.scale=Vector3.ONE*(.97+.052*sin(population*2.35))
 		for surface in human.find_children("*","MeshInstance3D",true,false):
+			var bounds:Vector3=surface.get_aabb().size
+			if bounds.y<1.6 or bounds.y>2.05 or bounds.x>.87 or bounds.x<.34 or bounds.z<.18 or bounds.z>.68:
+				human.free()
+				push_error("Proportions invalides")
+				return
 			surface.visibility_range_end=45
 			surface.lod_bias=.56
 		add_child(human)
