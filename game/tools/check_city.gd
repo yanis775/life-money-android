@@ -45,9 +45,10 @@ func _run() -> void:
 		quit(1)
 		return
 	print("VERTICAL_OK right up looks above horizon, right down looks down")
+	var before_diagonal:float=game.camera_pitch
 	drag(0,right+Vector2(50,-34))
 	for i in range(7): await physics_frame
-	if absf(game.player.position.x-initial.x)>.001 or absf(game.player.position.z-initial.z)>.001 or absf(angle_difference(yaw,game.camera_yaw))<.03 or game.camera_pitch>=pitch+.08:
+	if absf(game.player.position.x-initial.x)>.001 or absf(game.player.position.z-initial.z)>.001 or absf(angle_difference(yaw,game.camera_yaw))<.03 or game.camera_pitch>=before_diagonal-.02:
 		push_error("Right stick must only orbit")
 		quit(1)
 		return

@@ -966,25 +966,26 @@ func _meadow() -> void:
 		if src.mesh==null or clusters>=2: continue
 		var bounds:=src.mesh.get_aabb()
 		var height:=maxf(.001,bounds.size.y)
-		var mm:=MultiMesh.new()
-		mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.mesh=src.mesh
-		mm.instance_count=72
-		for i in range(72):
-			var side:=1.0 if i%2==0 else -1.0
-			var p:=Vector3(side*6.92,0,9.0+float(i%24)*.73)
-			if i>=24: p=Vector3(74+side*(2.5+float(i%7)*.54),0,-60.8+float(i%13)*.32)
-			if i>=48: p=Vector3(73+side*7.5,0,66.0+float(i%24)*.61)
-			var scale_value:float=(.19+.13*absf(sin(i*1.41)))/height
-			var basis:=Basis(Vector3.UP,i*2.4).scaled(Vector3.ONE*scale_value)
-			var base_point:=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
-			mm.set_instance_transform(i,Transform3D(basis,p-basis*base_point))
-		var group:=MultiMeshInstance3D.new()
-		group.multimesh=mm
-		group.visibility_range_end=34
-		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(group)
-		foliage_batches.append(group)
+		for zone in range(4):
+			var mm:=MultiMesh.new()
+			mm.transform_format=MultiMesh.TRANSFORM_3D
+			mm.mesh=src.mesh
+			mm.instance_count=12 if zone<2 else 24
+			for i in range(mm.instance_count):
+				var side:=1.0 if i%2==0 else -1.0
+				var p:=Vector3(6.92 if zone==0 else -6.92,0,9.0+float(i)*1.46)
+				if zone==2: p=Vector3(74+side*(2.5+float(i%7)*.54),0,-60.8+float(i%13)*.32)
+				if zone==3: p=Vector3(73+side*7.5,0,66.0+float(i%24)*.61)
+				var scale_value:float=(.19+.13*absf(sin(i*1.41)))/height
+				var basis:=Basis(Vector3.UP,i*2.4).scaled(Vector3.ONE*scale_value)
+				var base_point:=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+				mm.set_instance_transform(i,Transform3D(basis,p-basis*base_point))
+			var group:=MultiMeshInstance3D.new()
+			group.multimesh=mm
+			group.visibility_range_end=34
+			group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(group)
+			foliage_batches.append(group)
 		clusters+=1
 	sample.free()
 	print("GRASS_INSTANCES_OK ",clusters*72)

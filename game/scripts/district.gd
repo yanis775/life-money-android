@@ -121,6 +121,15 @@ func office(t,p: Vector3,dims: Vector3,floors: int) -> void:
 			t.shrub(n,Vector3(side*(3.25+j*1.13),.04,dims.z*.5+1.18),1.25)
 	t.box(n,Vector3(0,1.13,dims.z/2+0.13),Vector3(2.4,2.25,0.15),t.mats.glass)
 	t.box(n,Vector3(0,2.48,dims.z/2+1.0),Vector3(3.8,0.20,2.1),t.mats.metal)
+	# Detail the entrance and keep small fittings local to the street.
+	for side in [-1,1]:
+		var frame_x:float=side*1.24
+		t.box(n,Vector3(frame_x,1.14,dims.z*.5+.26),Vector3(.09,2.29,.17),t.mats.metal)
+		t.box(n,Vector3(side*.14,1.05,dims.z*.5+.28),Vector3(.033,.61,.039),t.mats.frame).visibility_range_end=32
+		t.box(n,Vector3(side*1.19,2.35,dims.z*.5+1.15),Vector3(.72,.04,.12),t.mats.lamp).visibility_range_end=58
+	t.box(n,Vector3(0,1.14,dims.z*.5+.24),Vector3(.05,2.27,.05),t.mats.metal)
+	for j in range(3):
+		t.box(n,Vector3(0,.35-.11*j,dims.z*.5+1.18+.36*j),Vector3(3.13,.14,.41),t.mats.concrete)
 	for x in [-1.6,1.6]:
 		t.cylinder(n,Vector3(x,1.2,dims.z/2+1.75),0.075,2.4,t.mats.metal)
 

@@ -54,7 +54,11 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
 python3 "$PROJECT/tools/generate_textures.py" | tee "$OUTPUT/materials.log"
 python3 "$PROJECT/tools/v2_assets.py" | tee -a "$OUTPUT/materials.log"
-"$EDITOR" --headless --path "$PROJECT" --editor --import 2>&1 | tee "$OUTPUT/import.log"
+grep -q MOCAP_OK "$OUTPUT/materials.log"
+grep -q HDR_OK "$OUTPUT/materials.log"
+grep -q MEADOW_OK "$OUTPUT/materials.log"
+test "$(grep -c SCAN_OK "$OUTPUT/materials.log")" -eq 4
+LIBGL_ALWAYS_SOFTWARE=1 timeout 390s xvfb-run -a "$EDITOR" --rendering-method gl_compatibility --audio-driver Dummy --path "$PROJECT" --editor --import 2>&1 | tee "$OUTPUT/import.log"
 if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$OUTPUT/import.log"; then
   echo "Erreur GDScript dans le projet. Consultez import.log." >&2
   exit 1

@@ -33,7 +33,9 @@ def surface(job):
 def panorama():
     data=get('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/palermo_park_1k.hdr')
     assert data.startswith(b'#?')
-    (tex/'park.hdr').write_bytes(data)
+    header,body=data.split(b'\n\n',1)
+    clean=b'\n'.join(line for line in header.splitlines() if not line.startswith((b'GAMMA=',b'PRIMARIES=')))
+    (tex/'park.hdr').write_bytes(clean+b'\n\n'+body)
     print('HDR_OK',len(data))
 def grass():
     model='grass_medium_01'
