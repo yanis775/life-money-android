@@ -19,6 +19,7 @@ var box_mesh_cache: Dictionary = {}
 var sphere_mesh_cache: Dictionary = {}
 var foliage_batches: Array[MultiMeshInstance3D] = []
 var leaf_card_mesh: QuadMesh
+var shrub_rng:=RandomNumberGenerator.new()
 var leaves: GPUParticles3D
 var cloud_clock := 0.0
 var garage_position := Vector3(12,0,9)
@@ -39,6 +40,7 @@ var delivery_target := Vector3(-15,0,47)
 
 func build() -> void:
 	rng.seed = 8275
+	shrub_rng.seed=29382
 	_make_materials()
 	_setup_sky()
 	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),mats.grass,true)
@@ -310,8 +312,7 @@ func house(p: Vector3,rot: float,tall: bool) -> void:
 	# Planters, flowerbeds and a neat trim along the facade.
 	for side in [-1,1]:
 		box(n,Vector3(side*2.35,.18,3.38),Vector3(1.25,.25,.64),mats.concrete)
-		for j in range(3):
-			sphere(n,Vector3(side*2.35+(j-1)*.34,.42,3.40),Vector3(.38,.48,.42),mats.leaf2)
+		shrub(n,Vector3(side*2.35,.31,3.40),.94)
 	n.set_meta("residential",true)
 
 func _gable(parent: Node3D,h: float,mat: Material) -> void:
@@ -362,31 +363,33 @@ func tree(p: Vector3) -> void:
 	n.rotation.y=rng.randf()*TAU
 	add_child(n)
 	var height:=rng.randf_range(3.6,6.3)
+	var spread:=shrub_rng.randf_range(.8,1.18)
+	n.scale=Vector3(spread,shrub_rng.randf_range(.93,1.15),spread)
+	for j in range(4):
+		var theta:=float(j)*PI*.5+.32
+		_branch(n,Vector3(0,.4,0),Vector3(cos(theta)*.46,.015,sin(theta)*.46),.107,.023,mats.bark)
 	_branch(n,Vector3.ZERO,Vector3(0,height*.71,0),.19,.075,mats.bark)
 	for i in range(4):
 		var angle:=float(i)*TAU/4+rng.randf_range(-.25,.25)
 		var end:=Vector3(cos(angle)*height*.20,height*.77,sin(angle)*height*.20)
 		_branch(n,Vector3(0,height*.44,0),end,.08,.026,mats.bark)
+		var tip:=end+Vector3(cos(angle+.74)*.61,.39,sin(angle+.74)*.61)
+		_branch(n,end.lerp(Vector3(0,height*.44,0),.37),tip,.043,.012,mats.bark)
 		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.canopy)
 		crown.rotation_degrees=Vector3(0,angle*180/PI,0)
 	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.canopy)
 	# Small, irregular leaf cards break up the silhouette in the near field.
-	if not is_instance_valid(leaf_card_mesh):
-		leaf_card_mesh=QuadMesh.new()
-		leaf_card_mesh.size=Vector2(.40,.27)
-		var leaf_mat:=ShaderMaterial.new()
-		leaf_mat.shader=preload("res://shaders/leaf.gdshader")
-		leaf_card_mesh.material=leaf_mat
+	_ensure_leaves()
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=leaf_card_mesh
-	mm.instance_count=125
+	mm.instance_count=290
 	for i in range(mm.instance_count):
 		var angle:=rng.randf()*TAU
 		var y:=rng.randf_range(-1,1)
 		var radius:=sqrt(maxf(0.0,1.0-y*y))*rng.randf_range(.85,1.18)
-		var pos:=Vector3(cos(angle)*height*.36*radius,height*.80+y*height*.24,sin(angle)*height*.34*radius)
-		var basis:=Basis.from_euler(Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.75,1.65))
+		var pos:=Vector3(cos(angle)*height*.405*radius,height*.853+y*height*.283,sin(angle)*height*.405*radius)
+		var basis:=Basis.from_euler(Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.52,1.1))
 		mm.set_instance_transform(i,Transform3D(basis,pos))
 	var cards:=MultiMeshInstance3D.new()
 	cards.multimesh=mm
@@ -912,3 +915,39 @@ func _road_details() -> void:
 						grates.append(Transform3D(Basis(Vector3.UP,PI/2),Vector3(edge,.078,u)))
 	multibox(self,Vector3(.105,.026,.105),mats.marking,studs,80).layers=2
 	multibox(self,Vector3(.052,.009,.38),mats.rubber,grates,60).layers=2
+
+func _ensure_leaves() -> void:
+	if not is_instance_valid(leaf_card_mesh):
+		leaf_card_mesh=QuadMesh.new()
+		leaf_card_mesh.size=Vector2(.40,.27)
+		var leaf_mat:=ShaderMaterial.new()
+		leaf_mat.shader=preload("res://shaders/leaf.gdshader")
+		leaf_card_mesh.material=leaf_mat
+
+func shrub(parent:Node3D,p:Vector3,size_factor:float) -> void:
+	_ensure_leaves()
+	var root:=Node3D.new()
+	root.position=p
+	root.scale=Vector3.ONE*size_factor
+	parent.add_child(root)
+	var mm:=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=leaf_card_mesh
+	mm.instance_count=96
+	for i in range(3):
+		var center:=Vector3(float(i-1)*.34,shrub_rng.randf_range(.17,.24),0)
+		var bush:=sphere(root,center,Vector3(.57,.48,.51),mats.canopy)
+		bush.visibility_range_end=90
+		for j in range(32):
+			var angle:=shrub_rng.randf()*TAU
+			var y:=shrub_rng.randf_range(-.46,1.0)
+			var radius:=sqrt(1.0-y*y)
+			var pos:=center+Vector3(cos(angle)*radius*.283,y*.25,sin(angle)*radius*.257)
+			var basis:=Basis.from_euler(Vector3(shrub_rng.randf()*PI,angle,shrub_rng.randf()*PI))
+			mm.set_instance_transform(i*32+j,Transform3D(basis.scaled(Vector3.ONE*shrub_rng.randf_range(.26,.46)),pos))
+	var foliage:=MultiMeshInstance3D.new()
+	foliage.multimesh=mm
+	foliage.visibility_range_end=34
+	foliage.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(foliage)
+	foliage_batches.append(foliage)

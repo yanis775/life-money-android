@@ -1,7 +1,5 @@
 extends Control
 
-signal released
-
 var axis := Vector2.ZERO
 var pad_color := Color(0.37,0.84,0.72,0.85)
 var pad_label := "DÉPLACEMENT"
@@ -17,7 +15,6 @@ func reset_pad() -> void:
 	finger=-1
 	mouse_held=false
 	axis=Vector2.ZERO
-	released.emit()
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:

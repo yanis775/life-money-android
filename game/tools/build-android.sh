@@ -63,6 +63,7 @@ XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script
 grep -q "FLEET_TESTS_OK" "$OUTPUT/fleet-test.log"
 mkdir -p "$WORK/smoke-data"
 XDG_DATA_HOME="$WORK/smoke-data" timeout 60s "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_city.gd 2>&1 | tee "$OUTPUT/city-test.log"
+grep -q "STEERING_OK" "$OUTPUT/city-test.log"
 grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then

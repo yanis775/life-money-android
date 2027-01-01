@@ -34,6 +34,12 @@ func build(t) -> void:
 		for x in [-132,132]:
 			t.tree(Vector3(x,0,z))
 	_hills(t)
+	for side in [-1,1]:
+		grass_patch(t,Vector3(74+side*4.8,0,-58.7),Vector2(4,4),125)
+		for z in [-21,16,28,69]:
+			grass_patch(t,Vector3(side*6.92,0,z),Vector2(1.26,9),90)
+		for j in range(6):
+			t.shrub(t,Vector3(73+side*13.8,.05,69+j*1.34),1.32)
 	# Detail batches only near places where the player can visually appreciate them.
 	grass_patch(t,Vector3(73,0,73),Vector2(23,23),320)
 	grass_patch(t,Vector3(-72,0,-25),Vector2(20,18),240)
@@ -45,7 +51,7 @@ func office(t,p: Vector3,dims: Vector3,floors: int) -> void:
 	n.position=p
 	t.add_child(n)
 	var floor_h:=dims.y/float(floors)
-	var cladding: Material=t.mats.concrete
+	var cladding: Material=t.mats.brick if floors==4 else t.mats.cream if floors==5 else t.mats.concrete
 	t.box(n,Vector3(0,dims.y/2,0),dims,cladding,true)
 	t.box(n,Vector3(0,0.25,0),Vector3(dims.x+1.6,0.5,dims.z+1.6),t.mats.pavement)
 	t.box(n,Vector3(0,dims.y+0.18,0),Vector3(dims.x+0.36,0.36,dims.z+0.36),t.mats.metal)
@@ -72,12 +78,47 @@ func office(t,p: Vector3,dims: Vector3,floors: int) -> void:
 				else: side_glass.append(tr)
 		if level>0:
 			t.box(n,Vector3(0,level*floor_h,0),Vector3(dims.x+0.13,0.1,dims.z+0.13),t.mats.frame)
-	t.multibox(n,Vector3(1.70,floor_h*0.65,0.11),t.mats.glass,front_glass)
+	t.multibox(n,Vector3(1.70,floor_h*0.65,0.11),t.mats.glazing,front_glass)
 	t.multibox(n,Vector3(1.70,floor_h*0.65,0.11),t.mats.window_glow,back_glass)
-	t.multibox(n,Vector3(0.11,floor_h*0.65,1.70),t.mats.glass,side_glass)
+	t.multibox(n,Vector3(0.11,floor_h*0.65,1.70),t.mats.glazing,side_glass)
 	t.multibox(n,Vector3(0.11,floor_h*0.65,1.70),t.mats.window_glow,side_glow)
-	for x in [-dims.x*0.36,dims.x*0.36]:
-		t.box(n,Vector3(x,dims.y/2,dims.z/2+0.09),Vector3(0.18,dims.y,0.18),t.mats.metal)
+	# Recessed window bays, sills, fins, rooftop ventilation and balcony rails.
+	var fins:Array[Transform3D]=[]
+	var ledges:Array[Transform3D]=[]
+	var rails:Array[Transform3D]=[]
+	var decks:Array[Transform3D]=[]
+	var posts:Array[Transform3D]=[]
+	for side in [-1,1]:
+		for i in range(cols+1):
+			var x:float=(float(i)-cols*.5)*2.1
+			fins.append(Transform3D(Basis.IDENTITY,Vector3(x,dims.y*.5,side*(dims.z*.5+.12))))
+		for j in range(rows+1):
+			var z:float=(float(j)-rows*.5)*2.1
+			fins.append(Transform3D(Basis(Vector3.UP,PI*.5),Vector3(side*(dims.x*.5+.12),dims.y*.5,z)))
+		for level in range(floors):
+			var y:float=level*floor_h+.204*floor_h
+			for i in range(cols):
+				var x:float=(i-(cols-1)*.5)*2.1
+				ledges.append(Transform3D(Basis.IDENTITY,Vector3(x,y,side*(dims.z*.5+.15))))
+			if level>0 and floors<=6:
+				var x:float=side*2.1
+				var z:float=side*(dims.z*.5+1.24)
+				decks.append(Transform3D(Basis.IDENTITY,Vector3(x,y-.07,z-side*.54)))
+				for h in [.32,.62,.94]:
+					rails.append(Transform3D(Basis.IDENTITY,Vector3(x,y+h,z)))
+				for k in range(6):
+					posts.append(Transform3D(Basis.IDENTITY,Vector3(x-1.98+.792*k,y+.47,z)))
+	t.multibox(n,Vector3(.115,dims.y,.31),t.mats.metal,fins,130)
+	t.multibox(n,Vector3(1.86,.079,.35),t.mats.frame,ledges,85)
+	if not decks.is_empty():
+		t.multibox(n,Vector3(4.14,.16,1.44),t.mats.concrete,decks,120)
+		t.multibox(n,Vector3(4.03,.047,.05),t.mats.metal,rails,85)
+		t.multibox(n,Vector3(.056,.96,.056),t.mats.metal,posts,85)
+	for side in [-1,1]:
+		t.box(n,Vector3(side*3.3,dims.y+.6,-1.7),Vector3(1.6,.88,2.1),t.mats.metal)
+		t.cylinder(n,Vector3(side*3.3,dims.y+1.09,-1.7),.58,.14,t.mats.rubber)
+		for j in range(3):
+			t.shrub(n,Vector3(side*(3.25+j*1.13),.04,dims.z*.5+1.18),1.25)
 	t.box(n,Vector3(0,1.13,dims.z/2+0.13),Vector3(2.4,2.25,0.15),t.mats.glass)
 	t.box(n,Vector3(0,2.48,dims.z/2+1.0),Vector3(3.8,0.20,2.1),t.mats.metal)
 	for x in [-1.6,1.6]:
@@ -140,11 +181,19 @@ func bench(t,p: Vector3,yaw: float) -> void:
 func grass_patch(t,p: Vector3,area: Vector2,count: int) -> void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for angle in [0.0,PI/2]:
-		var a:=Vector3(-.045,0,0).rotated(Vector3.UP,angle)
-		var b:=Vector3(.045,0,0).rotated(Vector3.UP,angle)
-		var c:=Vector3(.012,.28,.055).rotated(Vector3.UP,angle)
-		for v in [a,b,c]:
+	for blade in range(7):
+		var angle:=float(blade)*2.39996
+		var h:=.14+.112*absf(sin(angle*3.3))
+		var origin:=Vector3(.033*blade,0,0).rotated(Vector3.UP,angle)
+		var width:=Vector3(.018,0,0).rotated(Vector3.UP,angle)
+		var bend:=Vector3(0,0,.095).rotated(Vector3.UP,angle)
+		var mid:=origin+Vector3.UP*h*.58+bend*.23
+		var tip:=origin+Vector3.UP*h+bend
+		var a:=origin-width
+		var b:=origin+width
+		var c:=mid-width*.57
+		var d:=mid+width*.57
+		for v in [a,b,c,b,d,c,c,d,tip]:
 			st.add_vertex(v)
 	st.generate_normals()
 	var mesh:=st.commit()
@@ -154,14 +203,14 @@ func grass_patch(t,p: Vector3,area: Vector2,count: int) -> void:
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=mesh
-	mm.instance_count=count
-	for i in range(count):
+	mm.instance_count=count*3
+	for i in range(mm.instance_count):
 		var scale_value:=rng.randf_range(.65,1.35)
 		var pos:=p+Vector3(rng.randf_range(-area.x/2,area.x/2),.04,rng.randf_range(-area.y/2,area.y/2))
 		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
 	var inst:=MultiMeshInstance3D.new()
 	inst.multimesh=mm
-	inst.visibility_range_end=66
+	inst.visibility_range_end=38
 	inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	t.add_child(inst)
 	t.foliage_batches.append(inst)

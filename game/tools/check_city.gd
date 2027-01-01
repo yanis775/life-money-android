@@ -51,10 +51,22 @@ func _run() -> void:
 	touch(0,right,true)
 	drag(0,right+Vector2(-55,18))
 	for i in range(12): await physics_frame
-	if absf(game.player.position.x-initial.x)>.005 or absf(game.player.velocity.x)>.005 or game.player.velocity.z>-.5 or absf(angle_difference(0.0,game.camera_yaw))<.1:
-		push_error("Looking changed walking direction")
+	if game.player.velocity.x>-.4 or game.player.velocity.z>-.5 or game.person.rotation.y<.03 or game.joystick.finger!=1:
+		push_error("Held forward did not follow left camera turn")
 		quit(1)
 		return
+	drag(0,right+Vector2(62,0))
+	for i in range(24): await physics_frame
+	if game.player.velocity.x<.4 or game.player.velocity.z>-.5 or game.person.rotation.y>-.025 or game.joystick.finger!=1:
+		push_error("Held forward did not follow right camera turn")
+		quit(1)
+		return
+	var expected:=Vector3.FORWARD.rotated(Vector3.UP,game.camera_yaw)
+	var horizontal:=Vector3(game.player.velocity.x,0,game.player.velocity.z)
+	if expected.dot(horizontal.normalized())<.99:
+		quit(1)
+		return
+	print("STEERING_OK left then right with forward continuously held")
 	drag(0,left)
 	if game.joystick.axis.y>-.8 or game.look_pad.axis.x>-.8:
 		push_error("Crossed fingers exchanged ownership")
@@ -124,12 +136,16 @@ func _run() -> void:
 			return
 		print("OPTICS_OK ",reflected.get_size())
 		var output: String=args[1] if args.size()>1 else "user://city-preview.png"
-		game.clock=16.5
-		game.weather=2
-		game.player.position=Vector3(0,.1,17)
-		game.camera.position=Vector3(0,2.7,23.4)
-		game.camera.look_at(Vector3(0,1.4,17))
-		game.town.update_weather(game.clock,2,2,game.player.position)
+		game.clock=15.8
+		game.camera_yaw=0.0
+		game.camera_pitch=.16
+		game.person.rotation.y=0.0
+		game.player.velocity=Vector3.ZERO
+		game.weather=0
+		game.player.position=Vector3(74,.1,-58)
+		game.camera.position=Vector3(74,2.7,-51.6)
+		game.camera.look_at(Vector3(74,1.4,-58))
+		game.town.update_weather(game.clock,0,2,game.player.position)
 		game.town.optics.sync(game.camera,2)
 		game._render_uhd(true)
 		if Engine.max_fps!=60:

@@ -65,8 +65,9 @@ var modal_scroll: ScrollContainer
 var modal_list: VBoxContainer
 var blur_rect: ColorRect
 var blur_mat: ShaderMaterial
-var movement_yaw := 0.0
-var movement_active := false
+var knees: Array[Node3D]=[]
+var elbows: Array[Node3D]=[]
+var gait:=0.0
 var uhd_view: SubViewport
 var uhd_screen: TextureRect
 var perf_label: Label
@@ -121,26 +122,44 @@ func _build_player() -> void:
 	var skin := town.material(Color(0.68,0.42,0.29),0.88)
 	var pants:=town.fabric_color(Color(0.19,0.23,0.27))
 	var shoes := town.material(Color(0.10,0.10,0.11),0.88)
-	town.capsule_part(person,Vector3(0,1.19,0),.22,.62,Vector3(1.0,1.0,.65),shirt)
+	_jacket(shirt,shoes)
+	town.sphere(person,Vector3(0,1.74,.073),Vector3(.277,.249,.19),shoes)
+	town.sphere(person,Vector3(0,1.619,-.068),Vector3(.18,.116,.14),skin)
+	town.sphere(person,Vector3(0,1.627,-.139),Vector3(.07,.009,.009),town.material(Color(.35,.15,.105),.8))
 	town.sphere(person,Vector3(0,.92,0),Vector3(.42,.30,.29),pants)
 	town.cylinder(person,Vector3(0,1.53,0),.085,.15,skin)
 	town.sphere(person,Vector3(0,1.70,0),Vector3(.28,.35,.29),skin)
 	town.sphere(person,Vector3(0,1.67,-.143),Vector3(.075,.086,.073),skin)
 	town.sphere(person,Vector3(0,1.82,.018),Vector3(.29,.145,.29),shoes)
-	for x in [-0.12,0.12]:
-		var leg := Node3D.new()
-		leg.position = Vector3(x,0.9,0)
+	for x in [-.103,.103]:
+		var leg:=Node3D.new()
+		leg.position=Vector3(x,.91,0)
 		person.add_child(leg)
-		town.capsule_part(leg,Vector3(0,-.33,0),.101,.68,Vector3(1.0,1.00,1.12),pants)
-		town.sphere(leg,Vector3(0,-.77,-.055),Vector3(.22,.18,.33),shoes)
+		town.capsule_part(leg,Vector3(0,-.183,0),.099,.505,Vector3(.93,1,1.16),pants)
+		var knee:=Node3D.new()
+		knee.position=Vector3(0,-.394,0)
+		leg.add_child(knee)
+		town.capsule_part(knee,Vector3(0,-.18,.007),.078,.485,Vector3(1,1,1.1),pants)
+		town.cylinder(knee,Vector3(0,-.355,0),.081,.047,pants)
+		town.sphere(knee,Vector3(0,-.403,-.053),Vector3(.168,.163,.304),shoes)
+		town.sphere(knee,Vector3(0,-.455,-.056),Vector3(.173,.061,.312),town.mats.frame)
+		for j in range(3):
+			town.box(knee,Vector3(0,-.336-j*.006,-.047-j*.024),Vector3(.093,.008,.009),town.mats.frame)
+		knees.append(knee)
 		limbs.append(leg)
-	for x in [-0.25,0.25]:
-		var arm := Node3D.new()
-		arm.position = Vector3(x,1.45,0)
+	for x in [-.235,.235]:
+		var arm:=Node3D.new()
+		arm.position=Vector3(x,1.404,0)
 		person.add_child(arm)
-		town.capsule_part(arm,Vector3(0,-.14,0),.075,.29,Vector3.ONE,shirt)
-		town.capsule_part(arm,Vector3(0,-.37,0),.067,.28,Vector3.ONE,skin)
-		town.sphere(arm,Vector3(0,-.53,0),Vector3(.13,.16,.12),skin)
+		town.capsule_part(arm,Vector3(0,-.115,0),.078,.385,Vector3(1,1,1.14),shirt)
+		var elbow:=Node3D.new()
+		elbow.position=Vector3(0,-.283,0)
+		arm.add_child(elbow)
+		town.capsule_part(elbow,Vector3(0,-.103,0),.067,.298,Vector3.ONE,shirt)
+		town.cylinder(elbow,Vector3(0,-.213,0),.059,.049,shoes)
+		town.sphere(elbow,Vector3(0,-.292,0),Vector3(.093,.166,.117),skin)
+		town.sphere(elbow,Vector3(-signf(x)*.038,-.281,-.042),Vector3(.036,.077,.037),skin)
+		elbows.append(elbow)
 		limbs.append(arm)
 	# Quilted daypack, shoulder straps, rubber soles and facial landmarks.
 	var canvas:=town.fabric_color(Color(.29,.215,.145))
@@ -155,8 +174,6 @@ func _build_player() -> void:
 		town.sphere(person,Vector3(side*.136,1.688,0),Vector3(.043,.078,.052),skin)
 		town.sphere(person,Vector3(side*.057,1.722,-.132),Vector3(.033,.016,.012),shoes)
 		town.sphere(person,Vector3(side*.058,1.745,-.127),Vector3(.061,.012,.014),shoes)
-	for leg_node in [limbs[0],limbs[1]]:
-		town.sphere(leg_node,Vector3(0,-.839,-.055),Vector3(.218,.059,.327),town.mats.rubber)
 	camera = Camera3D.new()
 	camera.fov = 68
 	camera.near = 0.15
@@ -283,7 +300,6 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var old_camera_projection:=camera.get_camera_projection()*Projection(camera.get_camera_transform().affine_inverse())
-	var facing_before_turn:=camera_yaw
 	var turn:=Vector2.ZERO
 	if modal_kind=="":
 		turn=look_pad.axis
@@ -297,13 +313,8 @@ func _physics_process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): movement.x-=1
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): movement.x+=1
 	movement = movement.limit_length()
-	# Keep the world heading while looking around. Recenter to aim a new movement.
-	if movement.is_zero_approx():
-		movement_active=false
-	elif not movement_active:
-		movement_yaw=facing_before_turn
-		movement_active=true
-	var direction := Vector3(movement.x,0,movement.y).rotated(Vector3.UP,movement_yaw)
+	# Recompute after look input on every tick, including uninterrupted drags.
+	var direction:=Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
 	var walk_speed := 5.6
 	var max_speed: float = float(Vehicles.TOP_SPEED[econ.car]) if drive_mode else walk_speed
 	if drive_mode and econ.fuel<=0:
@@ -335,9 +346,17 @@ func _physics_process(delta: float) -> void:
 		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
 		econ.car_angles[econ.car]=car_visual.rotation.y
 	else:
-		var stride := sin(playing_time*12.0)*minf(1.0,pace/4.5)*0.55
-		for i in range(limbs.size()):
-			limbs[i].rotation.x = stride if i==0 or i==3 else -stride
+		var amount:=clampf(pace/4.5,0,1)
+		gait=fposmod(gait+delta*(5.2+pace*1.38),TAU)
+		for i in range(2):
+			var phase:=gait+i*PI
+			var stride:=sin(phase)*amount
+			limbs[i].rotation.x=.1+stride*.57
+			knees[i].rotation.x=-.16-amount*.85*pow(maxf(0,cos(phase)),2.0)
+			limbs[i+2].rotation.x=-.13-stride*.46
+			elbows[i].rotation.x=.26+amount*.48+.14*stride
+		person.position.y=.018+amount*(.018-.028*cos(2.0*gait))
+		person.rotation.z=amount*sin(gait)*.028
 	if player.position.y<-5:
 		player.position = Vector3(0,1,17)
 	var target := player.global_position+Vector3(0,1.3,0)
@@ -741,7 +760,6 @@ func _build_ui() -> void:
 	task_v.add_child(job_bar)
 	joystick=Joystick.new()
 	joystick.pad_label="DÉPLACEMENT"
-	joystick.released.connect(_end_direction)
 	joystick.position=Vector2(24,480)
 	joystick.size=Vector2(200,200)
 	ui.add_child(joystick)
@@ -789,7 +807,6 @@ func _build_ui() -> void:
 func _close_modal() -> void:
 	modal_kind=""
 	modal.hide()
-	movement_active=false
 	joystick.reset_pad()
 	joystick.show()
 	look_pad.reset_pad()
@@ -797,7 +814,6 @@ func _close_modal() -> void:
 
 func _open_modal(kind: String) -> void:
 	modal_kind=kind
-	movement_active=false
 	joystick.reset_pad()
 	joystick.hide()
 	look_pad.reset_pad()
@@ -1112,9 +1128,6 @@ func _add_headlights() -> void:
 		car_visual.add_child(beam)
 		driving_lights.append(beam)
 
-func _end_direction() -> void:
-	movement_active=false
-
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if is_instance_valid(joystick): joystick.reset_pad()
@@ -1189,3 +1202,31 @@ func _set_quality(i: int) -> void:
 		Engine.max_fps=60
 	econ.save_game()
 	_open_modal("settings")
+
+func _jacket(cloth:Material,trim:Material) -> void:
+	# Elliptical sections from waistband to neck, with a separate collar and zip.
+	var rings: Array[Vector3]=[Vector3(.91,.18,.123),Vector3(.97,.197,.137),Vector3(1.035,.188,.128),Vector3(1.12,.181,.121),Vector3(1.30,.215,.147),Vector3(1.4,.239,.132),Vector3(1.458,.211,.108),Vector3(1.51,.098,.09)]
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(rings.size()-1):
+		var r:=rings[i]
+		var q:=rings[i+1]
+		for k in range(32):
+			var u:=float(k)*TAU/32
+			var v:=float(k+1)*TAU/32
+			var a:=Vector3(cos(u)*r.y,r.x,sin(u)*r.z)
+			var b:=Vector3(cos(v)*r.y,r.x,sin(v)*r.z)
+			var c:=Vector3(cos(u)*q.y,q.x,sin(u)*q.z)
+			var d:=Vector3(cos(v)*q.y,q.x,sin(v)*q.z)
+			for vertex in [a,b,c,b,d,c]:
+				st.add_vertex(vertex)
+		var zip:=town.box(person,Vector3(0,(r.x+q.x)*.5,-(r.z+q.z)*.5-.003),Vector3(.012,Vector2(q.x-r.x,q.z-r.z).length(),.007),trim)
+		zip.rotation.x=atan2(r.z-q.z,q.x-r.x)
+	st.index()
+	st.generate_normals()
+	var jacket:=MeshInstance3D.new()
+	jacket.mesh=st.commit()
+	jacket.material_override=cloth
+	person.add_child(jacket)
+	town.cylinder(person,Vector3(0,1.505,0),.106,.084,cloth)
+	town.box(person,Vector3(0,1.405,-.146),Vector3(.016,.047,.01),town.mats.metal)

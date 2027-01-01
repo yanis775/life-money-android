@@ -1,17 +1,19 @@
 shader_type spatial;
 render_mode cull_disabled;
-varying float color_variation;
-void vertex() {
-	color_variation=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(12.9898,78.233)))*43758.5453);
-	VERTEX.x += sin(TIME*1.1 + color_variation*21.0)*UV.y*.025;
+varying float tint;
+void vertex(){
+	vec3 p=MODEL_MATRIX[3].xyz;
+	tint=fract(sin(dot(p,vec3(13.13,7.57,21.41)))*4637.21);
+	float sway=sin(TIME*1.67+dot(p.xz,vec2(.75,.35)))+.28*sin(TIME*3.25+tint*10.0);
+	VERTEX.z+=.032*sway*UV.x+.024*abs(UV.y-.5);
 }
-void fragment() {
+void fragment(){
 	vec2 p=UV*2.0-1.0;
-	float shape=1.0-(abs(p.x)*abs(p.x)+abs(p.y)*abs(p.y)*1.6);
-	ALPHA=smoothstep(-.04,.05,shape);
-	ALPHA_SCISSOR_THRESHOLD=.43;
-	float vein=exp(-abs(p.x)*20.0)*.09;
-	ALBEDO=mix(vec3(.10,.24,.055),vec3(.27,.44,.10),color_variation)+vein;
-	ROUGHNESS=.9;
-	BACKLIGHT=vec3(.15,.23,.05);
+	float width=pow(max(0.0,1.0-p.x*p.x),.82)*(.69+.024*sin(p.x*45.0));
+	ALPHA=width-abs(p.y)>.0 ? 1.0 : 0.0;
+	ALPHA_SCISSOR_THRESHOLD=.5;
+	float vein=exp(-abs(p.y)*65.0)+.38*pow(max(0.0,cos((p.x-abs(p.y)*.65)*24.0)),12.0);
+	ALBEDO=mix(vec3(.032,.092,.012),vec3(.174,.281,.038),tint)+vec3(.067,.07,.017)*vein;
+	ROUGHNESS=.69;
+	BACKLIGHT=vec3(.158,.24,.046);
 }
