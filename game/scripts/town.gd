@@ -65,6 +65,7 @@ func build() -> void:
 	marker("Concessionnaire",garage_position,Color(0.33,0.83,0.95))
 	_build_garages()
 	marker("Agence immobilière",estate_position,Color(0.33,0.83,0.95))
+	preload("res://scripts/neighborhoods.gd").new().build(self)
 	for j in jobs:
 		marker(j.name+" • "+str(j.reward)+" €",j.pos,Color(1.0,0.83,0.32))
 		resident(j.pos+Vector3(1.7,0,0.7))
@@ -83,7 +84,6 @@ func build() -> void:
 	for i in range(4):
 		box(self,Vector3(-19+i*0.65,0.4,-26),Vector3(0.56,0.8,0.65),mats.cardboard)
 		box(self,Vector3(21+i*0.65,0.4,47),Vector3(0.56,0.8,0.65),mats.cardboard)
-	marker("Dépôt de livraison",delivery_target,Color(0.64,1,0.44))
 	for p in [Vector3(-12,0,5),Vector3(12,0,35),Vector3(-36,0,-5),Vector3(36,0,5),Vector3(-12,0,-35)]:
 		lamp(p)
 	var district:=District.new()
@@ -359,6 +359,7 @@ func commercial(p: Vector3,rot: float,title: String,mat: Material) -> void:
 	n.add_child(sign)
 
 func tree(p: Vector3) -> void:
+	set_meta("tree_points",get_meta("tree_points",[]) + [p])
 	var n:=Node3D.new()
 	n.position=p
 	n.rotation.y=rng.randf()*TAU
@@ -424,6 +425,7 @@ func marker(title: String,p: Vector3,col: Color) -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.text = title
 	label.font_size = 42
+	label.visibility_range_end=28
 	label.pixel_size = 0.012
 	label.modulate = col
 	label.outline_size = 10

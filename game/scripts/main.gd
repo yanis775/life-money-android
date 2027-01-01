@@ -44,7 +44,11 @@ var lawn_done: Array[int] = []
 var cooldowns: Array[float] = [0,0,0,0,0]
 var mission_target := Vector3.ZERO
 var has_target := false
-var work_meter := 0.0
+const Assembly=preload("res://scripts/assembly.gd")
+var board:Assembly
+var installed:Array[int]=[]
+var beacon:Node3D
+var parcel:Node3D
 var playing_time := 0.0
 var modal_kind := ""
 var last_note := ""
@@ -86,6 +90,8 @@ func _ready() -> void:
 	econ.load_game()
 	add_child(town)
 	town.build()
+	cooldowns.resize(town.jobs.size())
+	cooldowns.fill(0.0)
 	_build_player()
 	_build_ui()
 	_apply_quality()
@@ -446,8 +452,6 @@ func _process(delta: float) -> void:
 		if market_timer>=12:
 			market_timer=0
 			econ.market_tick()
-	if job_index==1 and job_step>0:
-		work_meter=fposmod(work_meter+delta*0.85,1.0)
 	note_time=maxf(0.0,note_time-delta)
 	light_timer+=delta
 	if light_timer>0.7:
@@ -510,78 +514,162 @@ func _interact() -> void:
 	else:
 		_note("Approche-toi d'un repère dans la ville.")
 
-func _start_job(i: int) -> void:
+func _board_open() -> void:
+	modal_kind="assembly"
+	joystick.reset_pad()
+	look_pad.reset_pad()
+	joystick.hide()
+	look_pad.hide()
+	context_button.hide()
+	car_button.hide()
+	board=preload("res://scripts/assembly.gd").new()
+	board.fixed=installed
+	board.placed.connect(_piece)
+	board.exit_board.connect(_board_close)
+	ui.add_child(board)
+
+func _board_close() -> void:
+	if is_instance_valid(board):
+		board.hide()
+		board.queue_free()
+		board=null
+	context_button.show()
+	car_button.show()
+	_close_modal()
+
+func _piece(i:int) -> void:
+	job_step=installed.size()+1
+	if job_index==1: town.furniture_parts[i].hide()
+	if installed.size()==4:
+		_board_close()
+		_finish_job()
+
+func _zone(p:Vector3,title:String) -> void:
+	_target(p)
+	minimap.zone=title
+	if is_instance_valid(beacon): beacon.queue_free()
+	beacon=Node3D.new()
+	town.add_child(beacon)
+	beacon.position=p
+	var color:=Color("3efeb5") if title=="DÉPÔT" else Color("ffdb47")
+	var glow:=StandardMaterial3D.new()
+	glow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color=color
+	glow.emission_enabled=true
+	glow.emission=color
+	glow.emission_energy_multiplier=.65
+	var fill:StandardMaterial3D=glow.duplicate()
+	fill.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	fill.albedo_color=Color(color,.27)
+	fill.emission_enabled=false
+	var circle:=town.cylinder(beacon,Vector3(0,.207,0),2.25,.017,fill)
+	var disc:=circle.mesh as CylinderMesh
+	disc.radial_segments=48
+	var ring:=TorusMesh.new()
+	ring.inner_radius=2.14
+	ring.outer_radius=2.31
+	var rim:=MeshInstance3D.new()
+	rim.mesh=ring
+	rim.material_override=glow
+	rim.position.y=.23
+	beacon.add_child(rim)
+	var label:=Label3D.new()
+	label.text="▼  "+title
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.position=Vector3(0,2.4,0)
+	label.pixel_size=.012
+	label.font_size=42
+	label.outline_size=12
+	label.modulate=color
+	beacon.add_child(label)
+	if title=="POMME":
+		town.sphere(beacon,Vector3(0,.53,0),Vector3(.55,.53,.55),town.material(Color("d83620"),.32))
+		town.cylinder(beacon,Vector3(0,.86,0),.029,.17,town.mats.wood)
+	elif title=="TRI":
+		town.cylinder(beacon,Vector3(0,.48,0),.16,.5,town.mats.metal)
+	if is_instance_valid(parcel): parcel.queue_free()
+	if title=="DÉPÔT":
+		parcel=Node3D.new()
+		person.add_child(parcel)
+		town.box(parcel,Vector3(0,1.08,-.41),Vector3(.57,.48,.46),town.mats.cardboard)
+		town.box(parcel,Vector3(0,1.325,-.41),Vector3(.08,.013,.47),town.mats.cream)
+	_refresh_hud()
+
+func _clear_job() -> void:
+	if is_instance_valid(beacon): beacon.queue_free()
+	if is_instance_valid(parcel): parcel.queue_free()
+	minimap.zone=""
+	installed=[]
+	job_index=-1
+	job_step=0
+	has_target=false
+	_refresh_hud()
+
+func _kind() -> String:
+	return town.jobs[job_index].kind if job_index>=0 else ""
+
+func _collect_next() -> void:
+	var j:Dictionary=town.jobs[job_index]
+	var spots:=[Vector3(-3,0,2),Vector3(0,0,3.3),Vector3(3,0,2)]
+	_zone(j.pos+spots[job_step-1],"POMME" if j.kind=="harvest" else "TRI")
+
+func _start_job(i:int) -> void:
 	if cooldowns[i]>0:
-		_note("Ce client n'a pas encore besoin de toi. Choisis une autre mission.")
+		_note("Client occupé. Choisis un autre repère.")
 		return
 	job_index=i
 	job_step=1
-	work_meter=0
-	_target(town.jobs[i].pos)
-	match i:
-		0:
+	var j:Dictionary=town.jobs[i]
+	_target(j.pos)
+	match j.kind:
+		"lawn":
 			lawn_done.clear()
-			for tile in town.lawn_tiles:
-				tile.material_override=town.mats.long_grass
+			for tile in town.lawn_tiles: tile.material_override=town.mats.long_grass
 			_target(Vector3(-21,0,26))
-			_note("Marche sur les 12 carrés d'herbe pour tondre.")
-		1:
-			for part in town.furniture_parts:
-				part.show()
-			_note("Monte 4 pièces : appuie quand la jauge est entre 42 % et 68 %.")
-		2:
-			_note("Lave la voiture : 8 passages à effectuer.")
-		3:
-			_target(town.delivery_target)
-			_note("Colis récupéré ! Apporte-le au dépôt.")
-		4:
-			_target(Vector3(29,0,46))
-			_note("Carton chargé. Livre-le au point de déchargement.")
+			_note("Marche sur les 12 carrés d'herbe.")
+		"furniture":
+			installed=[]
+			if i==1:
+				for part in town.furniture_parts: part.show()
+			_board_open()
+		"wash": _note("Nettoie la voiture en 8 passages.")
+		"moving","delivery":
+			_zone(j.drop,"DÉPÔT")
+			_note("Entre dans le cercle vert et touche Déposer.")
+		"harvest","recycle":
+			_collect_next()
+			_note("Ramasse les trois objets signalés en jaune.")
 
 func _job_action() -> void:
-	match job_index:
-		0:
-			_note("Déplace-toi sur les carrés d'herbe encore foncés.")
-		1:
-			if not _near(town.jobs[1].pos,5):
-				_note("Retourne à l'atelier.")
-				return
-			if work_meter>=0.42 and work_meter<=0.68:
-				town.furniture_parts[job_step-1].hide()
-				job_step+=1
-				_note("Pièce assemblée !")
-				if job_step>=5:
-					_finish_job()
-			else:
-				_note("Pas encore aligné : vise le milieu de la jauge.")
-		2:
-			if not _near(town.jobs[2].pos,5):
-				_note("Retourne à la voiture du client.")
+	var j:Dictionary=town.jobs[job_index]
+	match j.kind:
+		"lawn": _note("Passe sur les carrés encore foncés.")
+		"furniture":
+			if _near(j.pos,5): _board_open()
+			else: _note("Retourne à l'atelier.")
+		"wash":
+			if not _near(j.pos,5):
+				_note("Retourne à la voiture.")
 				return
 			job_step+=1
 			if job_step>=9: _finish_job()
-			else: _note("Nettoyage : %d / 8" % (job_step-1),1.2)
-		3:
-			if _near(town.delivery_target,4):
-				_finish_job()
-			else:
-				_note("Suis le repère du dépôt de livraison.")
-		4:
-			var unload := Vector3(29,0,46)
-			if not _near(mission_target,4):
-				_note("Atteins le lieu indiqué.")
+		"delivery","moving","harvest","recycle":
+			if not _near(mission_target,2.25):
+				_note("Entre dans le cercle indiqué sur la carte.")
 				return
-			if job_step%2==1:
-				if job_step>=5:
-					_finish_job()
+			if j.kind=="delivery" or (j.kind=="moving" and job_step==5):
+				_finish_job()
+			elif j.kind=="moving":
+				job_step+=1
+				if job_step%2==0:
+					_zone(j.pos,"RETRAIT")
+					_note("Retourne au cercle jaune pour le prochain carton.")
 				else:
-					job_step+=1
-					_target(town.jobs[4].pos)
-					_note("Carton livré. Retourne chercher le suivant.")
+					_zone(j.drop,"DÉPÔT")
+			elif job_step==3: _finish_job()
 			else:
 				job_step+=1
-				_target(unload)
-				_note("Carton chargé. Rapporte-le au point de déchargement.")
+				_collect_next()
 
 func _finish_job() -> void:
 	if job_index<0:
@@ -592,9 +680,7 @@ func _finish_job() -> void:
 	econ.earned(reward)
 	cooldowns[job_index]=25
 	_note("%s terminé : +%.0f €" % [j.name,reward],5)
-	job_index=-1
-	job_step=0
-	has_target=false
+	_clear_job()
 	econ.save_game()
 
 func _note(t: String,seconds: float=4.0) -> void:
@@ -616,9 +702,9 @@ func _refresh_hud() -> void:
 	if drive_mode:
 		context_button.text="Descends pour agir"
 	elif job_index>=0:
-		context_button.text=["Tondre","Assembler","Nettoyer","Déposer","Transporter"][job_index]
+		context_button.text={"lawn":"Tondre","furniture":"Assembler","wash":"Nettoyer","delivery":"Déposer","moving":"Déposer" if job_step%2==1 else "Prendre","recycle":"Ramasser","harvest":"Récolter"}[_kind()]
 	elif nearby>=0:
-		context_button.text="Travailler"
+		context_button.text="Travailler • %d €" % town.jobs[nearby].reward
 	elif town.nearest_garage(player.position)>=0:
 		context_button.text="Garage"
 	elif _near(town.estate_position):
@@ -637,22 +723,25 @@ func _refresh_hud() -> void:
 	mission_label.text="Explore la ville • Téléphone pour trouver une activité."
 	job_bar.visible=job_index>=0
 	var progress:=0.0
-	match job_index:
-		0:
-			mission_label.text="Tondre la pelouse : %d / 12" % lawn_done.size()
-			progress=float(lawn_done.size())/12.0
-		1:
-			mission_label.text="Assembler : %d / 4 • vise 42–68 %." % (job_step-1)
-			progress=work_meter
-		2:
-			mission_label.text="Lavage : %d / 8" % (job_step-1)
-			progress=float(job_step-1)/8.0
-		3:
-			mission_label.text="Livraison : remettre le colis au dépôt."
-			progress=0.5
-		4:
-			mission_label.text="Déménagement : carton %d / 3." % (int((job_step+1)/2))
-			progress=float(job_step)/5.0
+	match _kind():
+		"lawn":
+			mission_label.text="Pelouse • %d / 12" % lawn_done.size()
+			progress=lawn_done.size()/12.0
+		"furniture":
+			mission_label.text="Étagère • %d / 4 pièces" % installed.size()
+			progress=installed.size()/4.0
+		"wash":
+			mission_label.text="Lavage • %d / 8" % (job_step-1)
+			progress=(job_step-1)/8.0
+		"delivery","moving":
+			mission_label.text=("Colis" if _kind()=="delivery" else "Carton %d / 3" % (int(job_step/2.0)+1)) + (" • Dépose dans le cercle vert" if job_step%2==1 else " • Retrait au cercle jaune")
+			progress=.5 if _kind()=="delivery" else job_step/6.0
+		"recycle","harvest":
+			mission_label.text=("Déchets" if _kind()=="recycle" else "Pommes")+" • %d / 3" % (job_step-1)
+			progress=(job_step-1)/3.0
+		_:
+			if nearby>=0: mission_label.text=town.jobs[nearby].name
+	minimap.yaw=camera_yaw
 	job_bar.value=progress*100
 	minimap.player_pos=player.position
 	minimap.objective=mission_target
@@ -779,13 +868,10 @@ func _build_ui() -> void:
 	nav.size=Vector2(182,46)
 	minimap=Minimap.new()
 	minimap.position=Vector2(22,195)
-	minimap.size=Vector2(190,190)
-	for j in town.jobs:
-		minimap.locations.append(j.pos)
-	for pos in Vehicles.GARAGE_CENTERS:
-		minimap.locations.append(pos)
-	minimap.locations.append(town.estate_position)
+	minimap.size=Vector2(220,220)
 	ui.add_child(minimap)
+	minimap.setup(town,Vehicles.GARAGE_CENTERS)
+	minimap.select_point.connect(_map_pick)
 	context_button=_button(ui,"Interagir",_interact,true)
 	context_button.position=Vector2(1013,322)
 	context_button.size=Vector2(242,69)
@@ -824,6 +910,10 @@ func _close_modal() -> void:
 	look_pad.show()
 
 func _open_modal(kind: String) -> void:
+	if modal_kind=="assembly": return
+	minimap.expanded=false
+	minimap.position=Vector2(22,195)
+	minimap.size=Vector2(220,220)
 	modal_kind=kind
 	joystick.reset_pad()
 	joystick.hide()
@@ -844,15 +934,17 @@ func _open_modal(kind: String) -> void:
 			_button(modal_list,"Journal de progression",func(): _open_modal("progress"))
 			_button(modal_list,"Réglages graphiques et sauvegarde",func(): _open_modal("settings"))
 		"jobs":
-			_title("PETITS BOULOTS","Choisis une activité. Rejoins son repère et appuie sur Travailler.")
-			for i in range(town.jobs.size()):
+			_title("MISSIONS","Orange : transport   •   Violet : atelier   •   Vert : nature   •   Bleu : services")
+			if job_index>=0:
+				_button(modal_list,"Annuler la mission en cours",_cancel_job)
+			var order:=range(town.jobs.size())
+			order.sort_custom(func(a,b):return player.position.distance_squared_to(town.jobs[a].pos)<player.position.distance_squared_to(town.jobs[b].pos))
+			for i in order:
 				var j: Dictionary=town.jobs[i]
-				_button(modal_list,"%s   •   +%d €   %s" % [j.name,j.reward,"(client occupé)" if cooldowns[i]>0 else ""],_navigate.bind(town.jobs[i].pos))
+				_button(modal_list,"%s   •   %d m   •   +%d €   %s" % [j.name,roundi(player.position.distance_to(j.pos)),j.reward,"(client occupé)" if cooldowns[i]>0 else ""],_navigate.bind(town.jobs[i].pos))
 			_button(modal_list,"Repère : agence immobilière",_navigate.bind(town.estate_position))
 			_button(modal_list,"Repère : garage",_navigate.bind(town.garage_position))
 			_button(modal_list,"Repère : maison",_navigate.bind(town.home_position))
-			if job_index>=0:
-				_button(modal_list,"Annuler la mission en cours",_cancel_job)
 		"market":
 			_title("BOURSE • MARCHÉ FICTIF",econ.market_news+" Les cours évoluent toutes les 12 secondes de jeu.")
 			for i in range(3):
@@ -1028,7 +1120,7 @@ func _buy_vehicle(i: int) -> void:
 	elif econ.buy_vehicle(i):
 		_refresh_cars()
 		var node: Node3D=parked_cars[i]
-		_target(node.position)
+		if job_index<0: _target(node.position)
 		_note(Vehicles.NAMES[i]+" achetée ! Retrouve-la dans Ma collection.")
 	else:
 		_note("Solde insuffisant.")
@@ -1146,6 +1238,17 @@ func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		econ.save_game()
 
+func _map_pick(p:Vector3) -> void:
+	if job_index>=0:
+		_note("Mission en cours. Son repère reste actif.")
+		return
+	_target(p)
+	for j in town.jobs:
+		if j.pos==p:
+			_note(j.name+" • "+_money(j.reward))
+			return
+	_note("Destination sélectionnée.")
+
 func _navigate(p: Vector3) -> void:
 	if job_index>=0:
 		_note("Termine ou annule la mission en cours pour changer de destination.")
@@ -1155,9 +1258,7 @@ func _navigate(p: Vector3) -> void:
 	_close_modal()
 
 func _cancel_job() -> void:
-	job_index=-1
-	job_step=0
-	has_target=false
+	_clear_job()
 	_close_modal()
 
 func _save_and_close() -> void:

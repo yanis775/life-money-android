@@ -1,4 +1,4 @@
-# LIFE MONEY — De 500 € à millionnaire • v2.0 • VILLE & GRAPHISMES (projet source)
+# LIFE MONEY — De 500 € à millionnaire • v2.1 • VILLE & GRAPHISMES (projet source)
 Jeu de simulation original en français, pour téléphone Android en paysage.
 Le projet est construit en GDScript pour Godot 4.4.1. Il ne contient pas de musique, d'assets commerciaux, de publicité, d'achat intégré ni de compte.
 
@@ -6,7 +6,7 @@ Le projet est construit en GDScript pour Godot 4.4.1. Il ne contient pas de musi
 - Deux joysticks multitouch : gauche pour se déplacer, droite pour orienter la caméra dans les deux axes. Pousser le joystick droit vers le haut lève le regard. La marche suit les virages sans relâcher le joystick gauche.
 - À droite : Interagir, Voiture; approche les repères colorés.
 - Le téléphone donne accès aux missions, à la bourse, aux propriétés, au garage, à la progression et aux paramètres.
-- 5 missions : tondre 12 parcelles en marchant, assembler 4 pièces avec une jauge, laver une voiture, livrer un colis, déplacer 3 cartons.
+- 33 points de travail, dont les 5 missions initiales : tondre 12 parcelles en marchant, assembler 4 pièces avec une jauge, laver une voiture, livrer un colis, déplacer 3 cartons.
 - 12 voitures achetables et 4 lieux de rangement (conduite arcade, carburant individuel, coût d'entretien), 6 biens immobiliers, 3 sociétés boursières fictives.
 - Les prix, les loyers, les vacances locatives et les dépenses peuvent faire varier le patrimoine. Les choix ne garantissent pas les gains. Économie fictive accélérée, non représentative des prix réels.
 - Chaque journée dure 210 secondes réelles hors menus; on peut aussi dormir à la maison. Les loyers sont versés au changement de jour.

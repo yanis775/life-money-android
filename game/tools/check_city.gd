@@ -125,6 +125,10 @@ func _run() -> void:
 	game._set_quality(2)
 	game._close_modal()
 	print("FPS_MODES_OK adaptive and fixed 60 cap")
+	if not check_tasks(game):
+		push_error("Neighborhood test failed")
+		quit(1)
+		return
 	print("CITY_TESTS_OK • carte étendue, PBR, déplacement et caméra indépendants")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()>0 and args[0]=="capture":
@@ -196,3 +200,49 @@ func _run() -> void:
 				return
 			print("CITY_CAPTURE_OK ",output)
 	quit(0)
+
+func check_tasks(game)->bool:
+	var spawn:Vector3=game.player.position
+	if game.town.jobs.size()!=33 or game.minimap.buildings.size()<50 or game.minimap.trees.size()<40: return false
+	if game.minimap.project_pos(game.minimap.player_pos)!=game.minimap.size*.5:return false
+	game._open_modal("jobs")
+	game._close_modal()
+	var done:int=game.econ.jobs
+	for i in range(game.town.jobs.size()):
+		var job:Dictionary=game.town.jobs[i]
+		var places:Array=[job.pos]
+		if job.has("drop"): places.append(job.drop)
+		for p in places:
+			for rect in game.minimap.buildings:
+				if rect.grow(.4).has_point(Vector2(p.x,p.z)):
+					print("BLOCKED_SITE ",i," ",p)
+					return false
+		if i==0 or i==2:continue
+		game.player.position=job.pos
+		game._interact()
+		if game.job_index!=i: return false
+		match job.kind:
+			"furniture":
+				game.board.chosen=0
+				game.board.fit(Vector2.ZERO)
+				if game.installed.size()!=0:return false
+				for part in [2,0,3,1]:
+					game.board.chosen=part
+					game.board.fit(game.board.GOAL[part])
+				if game.modal_kind!="":return false
+			"moving","delivery":
+				game._interact()
+				if game.job_step!=1 or game.minimap.zone!="DÉPÔT":return false
+				for n in range(5 if job.kind=="moving" else 1):
+					if game.mission_target!=(job.drop if n%2==0 else job.pos):return false
+					game.player.position=game.mission_target
+					game._interact()
+			_:
+				for n in range(3):
+					game.player.position=game.mission_target
+					game._interact()
+		done+=1
+		if game.job_index!=-1 or game.econ.jobs!=done or game.minimap.zone!="" or game.has_target:return false
+	game.player.position=spawn
+	print("TASKS_OK 33 sites, assembly, pickup loops, drop validation, rewards, map")
+	return true

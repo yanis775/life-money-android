@@ -1,4 +1,6 @@
-# LIFE MONEY Android — 2.0
+# LIFE MONEY Android — 2.1
+
+33 points de travail, carte locale et vue ville au toucher, atelier tactile et zones de dépôt.
 
 Gauche pour marcher, droite pour regarder (haut vers le ciel, bas vers le sol). Modes 4K et Fluidité dans le téléphone. Voir Actions pour l’APK de test.
 
