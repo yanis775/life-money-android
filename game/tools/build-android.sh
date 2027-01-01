@@ -59,7 +59,7 @@ test "$(grep -c PERSON_OK "$OUTPUT/materials.log")" -eq 3
 grep -q MOCAP_OK "$OUTPUT/materials.log"
 grep -q HDR_OK "$OUTPUT/materials.log"
 grep -q MEADOW_OK "$OUTPUT/materials.log"
-test "$(grep -c SCAN_OK "$OUTPUT/materials.log")" -eq 7
+test "$(grep -c SCAN_OK "$OUTPUT/materials.log")" -eq 6
 LIBGL_ALWAYS_SOFTWARE=1 timeout 650s xvfb-run -a "$EDITOR" --rendering-method gl_compatibility --audio-driver Dummy --path "$PROJECT" --editor --import 2>&1 | tee "$OUTPUT/import.log"
 if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$OUTPUT/import.log"; then
   echo "Erreur GDScript dans le projet. Consultez import.log." >&2
@@ -76,6 +76,7 @@ grep -q "VERTICAL_OK" "$OUTPUT/city-test.log"
 grep -q "STEERING_OK" "$OUTPUT/city-test.log"
 grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
 grep -q "TASKS_OK" "$OUTPUT/city-test.log"
+grep -q "TURF_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then
   echo "Erreur détectée au démarrage du jeu." >&2

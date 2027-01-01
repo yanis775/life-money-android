@@ -18,7 +18,7 @@ var street_light_pool: Array[OmniLight3D] = []
 var box_mesh_cache: Dictionary = {}
 var sphere_mesh_cache: Dictionary = {}
 var foliage_batches: Array[MultiMeshInstance3D] = []
-var soil:=ShaderMaterial.new()
+var turf:=ShaderMaterial.new()
 var locals:Array[PackedScene]=[]
 var population:=0
 
@@ -50,7 +50,7 @@ func build() -> void:
 		if ResourceLoader.exists(path): locals.append(load(path))
 	_make_materials()
 	_setup_sky()
-	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),soil,true)
+	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),turf,true)
 	_build_streets()
 	for side in [-1,1]:
 		for z in [-62.0,-29.0,-17.0,16.0,32.0,58.0]:
@@ -139,9 +139,9 @@ func _make_materials() -> void:
 	mats.window_glow.emission_enabled=true
 	mats.window_glow.emission=Color(1.0,0.70,0.34)
 	mats.window_glow.emission_energy_multiplier=0.0
-	soil.shader=preload("res://shaders/ground.gdshader")
-	for pair in [["dirt","soil_albedo"],["dirt_n","soil_normal"],["soil_orm","soil_orm"],["lawn","grass_albedo"],["lawn_n","grass_normal"],["grass_orm","grass_orm"],["mask","road_weather"]]:
-		soil.set_shader_parameter(pair[0],load("res://textures/"+pair[1]+".png"))
+	turf.shader=preload("res://shaders/ground.gdshader")
+	for pair in [["lawn","grass_albedo"],["lawn_n","grass_normal"],["grass_orm","grass_orm"],["mask","road_weather"]]:
+		turf.set_shader_parameter(pair[0],load("res://textures/"+pair[1]+".png"))
 	_apply_pbr(mats.grass,"grass",0.56)
 	_apply_pbr(mats.long_grass,"grass",0.8,Color(0.74,0.85,0.64))
 	_apply_pbr(mats.asphalt,"asphalt",0.35)
@@ -697,7 +697,7 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	environment.fog_density=.009 if weather==2 else .0027
 	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
 	var wet: bool=weather==2
-	soil.set_shader_parameter("wet",1.0 if wet else 0.0)
+	turf.set_shader_parameter("wet",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("wetness",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("detailed",quality==2)
 	mats.asphalt.roughness=.38 if wet else 1.0

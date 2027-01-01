@@ -43,7 +43,7 @@ func build(t) -> void:
 	# Detail batches only near places where the player can visually appreciate them.
 	grass_patch(t,Vector3(73,0,73),Vector2(23,23),320)
 	grass_patch(t,Vector3(-72,0,-25),Vector2(20,18),240)
-	for p in [Vector3(-23,0,28),Vector3(31,0,27),Vector3(-31,0,-29),Vector3(30,0,-31),Vector3(-120,0,69),Vector3(120,0,-65)]:
+	for p in [Vector3(-29,0,19),Vector3(31,0,27),Vector3(-31,0,-29),Vector3(30,0,-31),Vector3(-120,0,69),Vector3(120,0,-65)]:
 		grass_patch(t,p,Vector2(9,8),110)
 
 func office(t,p: Vector3,dims: Vector3,floors: int) -> void:
@@ -145,7 +145,7 @@ func parking_lot(t,p: Vector3,count: int) -> void:
 			t.add_child(car)
 
 func park(t,p: Vector3,pond: bool=true) -> void:
-	t.box(t,p+Vector3(0,0.022,0),Vector3(31,0.044,30),t.mats.grass)
+	t.box(t,p+Vector3(0,0.022,0),Vector3(31,0.044,30),t.turf)
 	for side in [-1,1]:
 		t.box(t,p+Vector3(side*12.0,0.08,0),Vector3(1.6,0.13,28),t.mats.pavement)
 		t.box(t,p+Vector3(0,0.08,side*12.0),Vector3(26,0.13,1.6),t.mats.pavement)
@@ -202,20 +202,24 @@ func grass_patch(t,p: Vector3,area: Vector2,count: int) -> void:
 		var b:=origin+width
 		var c:=mid-width*.57
 		var d:=mid+width*.57
-		for v in [a,b,c,b,d,c,c,d,tip]:
-			st.add_vertex(v)
+		var points:=[a,b,c,d,tip]
+		var coords:=[Vector2.ZERO,Vector2.RIGHT,Vector2(0,.58),Vector2(1,.58),Vector2(.5,1)]
+		for index in [0,1,2,1,3,2,2,3,4]:
+			st.set_uv(coords[index])
+			st.add_vertex(points[index])
 	st.generate_normals()
 	var mesh:=st.commit()
 	var material:=ShaderMaterial.new()
 	material.shader=preload("res://shaders/grass.gdshader")
+	material.set_shader_parameter("pattern",load("res://textures/veins.png"))
 	mesh.surface_set_material(0,material)
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=mesh
-	mm.instance_count=count*3
+	mm.instance_count=count*4
 	for i in range(mm.instance_count):
 		var scale_value:=rng.randf_range(.65,1.35)
-		var pos:=p+Vector3(rng.randf_range(-area.x/2,area.x/2),.04,rng.randf_range(-area.y/2,area.y/2))
+		var pos:=p+Vector3(rng.randf_range(-area.x/2,area.x/2),.0,rng.randf_range(-area.y/2,area.y/2))
 		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
 	var inst:=MultiMeshInstance3D.new()
 	inst.multimesh=mm

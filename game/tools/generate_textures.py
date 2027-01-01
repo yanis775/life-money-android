@@ -88,10 +88,8 @@ def build(name,n,seed):
         rough=.64+.18*fine;ao=1-seams*.5
     elif name=="grass":
         blades=np.sin((xx*160+yy*53+fine*4)*np.pi*2)*.10
-        dirt=np.clip((noise(n,9,seed+5)-.69)*5,0,.7)
         h=.35*grain+.30*fine+blades
         a=rgb([.30,.40,.19],(coarse-.5)*.22+blades*.48+(grain-.5)*.13)
-        a=a*(1-dirt[:,:,None])+rgb([.38,.29,.16],(grain-.5)*.13)*dirt[:,:,None]
         rough=.90+.08*grain;ao=.86+.14*fine
     elif name=="bark":
         ridges=np.sin((xx*25+noise(n,8,seed+4)*3)*np.pi*2)

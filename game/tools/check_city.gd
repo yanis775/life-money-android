@@ -135,6 +135,13 @@ func _run() -> void:
 		push_error("Neighborhood test failed")
 		quit(1)
 		return
+	for channel in ["lawn","lawn_n","grass_orm"]:
+		var grass_map:=game.town.turf.get_shader_parameter(channel) as Texture2D
+		if grass_map==null or grass_map.get_size()!=Vector2(4096,4096):
+			push_error("Missing grass detail map "+channel)
+			quit(1)
+			return
+	print("TURF_OK 4096x4096 albedo normal ORM")
 	print("CITY_TESTS_OK • carte étendue, PBR, déplacement et caméra indépendants")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()>0 and args[0]=="capture":
@@ -166,9 +173,9 @@ func _run() -> void:
 		game.person.rotation.y=0.0
 		game.player.velocity=Vector3.ZERO
 		game.weather=0
-		game.player.position=Vector3(74,.1,-58)
-		game.camera.position=Vector3(74,2.7,-51.6)
-		game.camera.look_at(Vector3(74,1.4,-58))
+		game.player.position=Vector3(69.2,.1,-59)
+		game.camera.position=Vector3(69.2,1.9,-55.5)
+		game.camera.look_at(Vector3(69.2,1.2,-59))
 		game.town.update_weather(game.clock,0,2,game.player.position)
 		game.town.optics.sync(game.camera,2)
 		game._render_uhd(true)

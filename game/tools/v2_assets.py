@@ -22,6 +22,16 @@ def surface(job):
         data=get(base+channel+'_'+res+'.jpg')
         return Image.open(io.BytesIO(data)).convert('RGB')
     color=read('diff')
+    if key=='grass':
+        # Retain the photographed blade contrast while cooling dry patches.
+        for y in range(0,color.height,256):
+            row=np.array(color.crop((0,y,color.width,y+256)),dtype=np.float32)
+            red,green,blue=row.transpose(2,0,1)
+            dry=np.clip((red-.89*green)/28,0,1)
+            light=.30*red+.59*green+.11*blue
+            for channel,gain in zip((red,green,blue),(.92,1.12,.57)):
+                channel+=dry*(gain*light-channel)
+            color.paste(Image.fromarray(row.clip(0,255).astype('uint8')),(0,y))
     normal=read('nor_gl')
     rough=read('rough').convert('L')
     try: ao=read('ao').convert('L')
@@ -117,4 +127,4 @@ def tree():
         img.save(tex/('leaves_'+channel+'.png'))
         print('ATLAS_OK',channel,img.size)
 with ThreadPoolExecutor(5) as pool:
-    list(pool.map(attempt,[people,tree,lambda:scan_with_fallback('soil',['dirt_floor','dirt_aerial_02']),lambda:scan_with_fallback('roof',['clay_roof_tiles','roof_tiles']),lambda:scan_with_fallback('plaster',['white_rough_plaster','painted_plaster_wall']),motion,panorama,grass,('grass','leafy_grass','2k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))
+    list(pool.map(attempt,[people,tree,lambda:scan_with_fallback('roof',['clay_roof_tiles','roof_tiles']),lambda:scan_with_fallback('plaster',['white_rough_plaster','painted_plaster_wall']),motion,panorama,grass,('grass','leafy_grass','4k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))

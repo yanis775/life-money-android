@@ -54,7 +54,7 @@ func _gui_input(event:InputEvent)->void:
 
 func _draw()->void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("18363c"))
-	area(Rect2(-148,-148,296,296),Color("b49c79"))
+	area(Rect2(-148,-148,296,296),Color("749652"))
 	for p in [Vector2(73,73),Vector2(-72,-25)]:
 		area(Rect2(p-Vector2(16,15),Vector2(32,30)),Color("499557"))
 	area(Rect2(67,69,12,8),Color("329ed2"))

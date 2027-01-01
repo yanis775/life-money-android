@@ -8,3 +8,5 @@ Crédits des données importées par tools/v2_assets.py : Poly Haven (CC0), Leaf
 
 V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree Small 02, alternatives Dirt Aerial 02, Roof Tiles, Painted Plaster Wall, Shrub 04). 
 2.2.1 — Modèles humains originaux générés par figures.py, cycle de marche adapté aux proportions des personnages. Les contrôles de taille font partie du test automatique.
+
+2.3.0 — Gazon continu sur les surfaces naturelles, scan Leafy Grass en 4K, brins animés avec nervures et mini-carte verte.
