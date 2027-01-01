@@ -60,6 +60,12 @@ fi
 mkdir -p "$WORK/check-data"
 XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_fleet.gd 2>&1 | tee "$OUTPUT/fleet-test.log"
 grep -q "FLEET_TESTS_OK" "$OUTPUT/fleet-test.log"
+mkdir -p "$WORK/smoke-data"
+XDG_DATA_HOME="$WORK/smoke-data" "$EDITOR" --headless --path "$PROJECT" --quit-after 120 2>&1 | tee "$OUTPUT/smoke-test.log"
+if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/smoke-test.log"; then
+  echo "Erreur détectée au démarrage du jeu." >&2
+  exit 1
+fi
 "$EDITOR" --headless --path "$PROJECT" --export-debug Android "$OUTPUT/LIFE_MONEY.apk" 2>&1 | tee "$OUTPUT/android.log"
 test -s "$OUTPUT/LIFE_MONEY.apk"
 "$SDK/build-tools/34.0.0/apksigner" verify "$OUTPUT/LIFE_MONEY.apk"

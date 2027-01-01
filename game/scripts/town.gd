@@ -371,7 +371,6 @@ func _setup_sky() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.68,0.80,0.95)
 	environment.ambient_light_energy = 0.72
-	environment.reflected_light_source = Environment.REFLECTED_SOURCE_SKY
 	environment.fog_enabled = true
 	environment.fog_density = 0.005
 	environment.fog_light_color = Color(0.65,0.75,0.86)
