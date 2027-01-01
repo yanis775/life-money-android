@@ -65,7 +65,8 @@ var modal_scroll: ScrollContainer
 var modal_list: VBoxContainer
 var blur_rect: ColorRect
 var blur_mat: ShaderMaterial
-var camera_drag := -1
+var movement_yaw := 0.0
+var movement_active := false
 var uhd_view: SubViewport
 var uhd_screen: TextureRect
 var perf_label: Label
@@ -270,17 +271,7 @@ func _toggle_car() -> void:
 func _input(event: InputEvent) -> void:
 	if modal_kind!="" or not is_instance_valid(camera):
 		return
-	# Glisser dans la partie droite de l'écran pour orienter la caméra.
-	if event is InputEventScreenTouch:
-		var s := get_viewport().get_visible_rect().size
-		if event.pressed and event.position.x>s.x*0.49 and event.position.x<s.x*0.82 and event.position.y>s.y*0.22 and event.position.y<s.y*0.80:
-			camera_drag = event.index
-		elif not event.pressed and event.index==camera_drag:
-			camera_drag = -1
-	elif event is InputEventScreenDrag and event.index==camera_drag:
-		camera_yaw -= event.relative.x*0.008
-		camera_pitch=clampf(camera_pitch-event.relative.y*0.003,0.10,1.02)
-	elif event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_E:
 			_interact()
 		elif event.keycode==KEY_C:
@@ -292,6 +283,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var old_camera_projection:=camera.get_camera_projection()*Projection(camera.get_camera_transform().affine_inverse())
+	var facing_before_turn:=camera_yaw
 	var turn:=Vector2.ZERO
 	if modal_kind=="":
 		turn=look_pad.axis
@@ -305,7 +297,13 @@ func _physics_process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): movement.x-=1
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): movement.x+=1
 	movement = movement.limit_length()
-	var direction := Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
+	# Keep the world heading while looking around. Recenter to aim a new movement.
+	if movement.is_zero_approx():
+		movement_active=false
+	elif not movement_active:
+		movement_yaw=facing_before_turn
+		movement_active=true
+	var direction := Vector3(movement.x,0,movement.y).rotated(Vector3.UP,movement_yaw)
 	var walk_speed := 5.6
 	var max_speed: float = float(Vehicles.TOP_SPEED[econ.car]) if drive_mode else walk_speed
 	if drive_mode and econ.fuel<=0:
@@ -356,7 +354,7 @@ func _physics_process(delta: float) -> void:
 	town.optics.sync(camera,econ.quality)
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
-		var moving_camera:=turn.length()>0.05 or pace>4.5 or camera_drag>=0
+		var moving_camera:=turn.length()>0.05 or pace>4.5
 		camera_blur.visible=econ.quality==2 and mobile_render
 		camera_blur_mat.set_shader_parameter("previous_view_projection",old_camera_projection)
 		camera_blur_mat.set_shader_parameter("strength",(.35 if drive_mode else .18) if moving_camera else 0.0)
@@ -742,6 +740,8 @@ func _build_ui() -> void:
 	job_bar.add_theme_stylebox_override("fill",_style(Color(0.32,0.84,0.63),4))
 	task_v.add_child(job_bar)
 	joystick=Joystick.new()
+	joystick.pad_label="DÉPLACEMENT"
+	joystick.released.connect(_end_direction)
 	joystick.position=Vector2(24,480)
 	joystick.size=Vector2(200,200)
 	ui.add_child(joystick)
@@ -765,7 +765,7 @@ func _build_ui() -> void:
 	car_button.size=Vector2(242,68)
 	look_pad=Joystick.new()
 	look_pad.pad_label="CAMÉRA"
-	look_pad.pad_color=Color(0.78,0.87,1.0,0.88)
+	look_pad.pad_color=Color(1.0,.72,.28,.96)
 	look_pad.position=Vector2(1033,480)
 	look_pad.size=Vector2(200,200)
 	ui.add_child(look_pad)
@@ -789,16 +789,18 @@ func _build_ui() -> void:
 func _close_modal() -> void:
 	modal_kind=""
 	modal.hide()
-	joystick.axis=Vector2.ZERO
+	movement_active=false
+	joystick.reset_pad()
 	joystick.show()
-	look_pad.axis=Vector2.ZERO
+	look_pad.reset_pad()
 	look_pad.show()
 
 func _open_modal(kind: String) -> void:
 	modal_kind=kind
-	joystick.axis=Vector2.ZERO
+	movement_active=false
+	joystick.reset_pad()
 	joystick.hide()
-	look_pad.axis=Vector2.ZERO
+	look_pad.reset_pad()
 	look_pad.hide()
 	for c in modal_list.get_children():
 		modal_list.remove_child(c)
@@ -1110,7 +1112,13 @@ func _add_headlights() -> void:
 		car_visual.add_child(beam)
 		driving_lights.append(beam)
 
+func _end_direction() -> void:
+	movement_active=false
+
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_instance_valid(joystick): joystick.reset_pad()
+		if is_instance_valid(look_pad): look_pad.reset_pad()
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		econ.save_game()
 

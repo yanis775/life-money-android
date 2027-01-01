@@ -62,7 +62,8 @@ mkdir -p "$WORK/check-data"
 XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_fleet.gd 2>&1 | tee "$OUTPUT/fleet-test.log"
 grep -q "FLEET_TESTS_OK" "$OUTPUT/fleet-test.log"
 mkdir -p "$WORK/smoke-data"
-XDG_DATA_HOME="$WORK/smoke-data" "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_city.gd 2>&1 | tee "$OUTPUT/city-test.log"
+XDG_DATA_HOME="$WORK/smoke-data" timeout 60s "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_city.gd 2>&1 | tee "$OUTPUT/city-test.log"
+grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then
   echo "Erreur détectée au démarrage du jeu." >&2
@@ -73,7 +74,7 @@ fi
 if command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd* >/dev/null 2>&1; then
   set +e
   mkdir -p "$WORK/render-data"
-  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 300s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --audio-driver Dummy --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
+  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 300s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
   render_status=$?
   set -e
   if grep -Ei "SHADER ERROR|Shader compilation failed|SCRIPT ERROR|Parse Error" "$OUTPUT/visual-test.log"; then

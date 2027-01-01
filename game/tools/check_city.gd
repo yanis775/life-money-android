@@ -4,6 +4,20 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_run")
 
+func touch(id:int,p:Vector2,down:bool) -> void:
+	var ev:=InputEventScreenTouch.new()
+	ev.index=id
+	ev.position=p
+	ev.pressed=down
+	root.push_input(ev,true)
+
+func drag(id:int,p:Vector2) -> void:
+	var ev:=InputEventScreenDrag.new()
+	ev.index=id
+	ev.position=p
+	ev.relative=Vector2(45,-25)
+	root.push_input(ev,true)
+
 func _run() -> void:
 	var game=load("res://Main.tscn").instantiate()
 	root.add_child(game)
@@ -12,19 +26,53 @@ func _run() -> void:
 		push_error("Missing one of the two joysticks")
 		quit(1)
 		return
-	var initial_position: Vector3=game.player.position
-	var initial_yaw: float=game.camera_yaw
-	var initial_pitch: float=game.camera_pitch
-	game.joystick.axis=Vector2(0,-.7)
-	game.look_pad.axis=Vector2(.5,-.4)
-	for i in range(22):
-		await physics_frame
-	game.joystick.axis=Vector2.ZERO
-	game.look_pad.axis=Vector2.ZERO
-	if absf(angle_difference(initial_yaw,game.camera_yaw))<.03 or absf(initial_pitch-game.camera_pitch)<.01 or game.player.position.distance_to(initial_position)<.20:
-		push_error("Camera and movement pads must operate simultaneously")
+	var left: Vector2=game.joystick.get_global_transform_with_canvas()*(game.joystick.size*.5)
+	var right: Vector2=game.look_pad.get_global_transform_with_canvas()*(game.look_pad.size*.5)
+	var initial: Vector3=game.player.position
+	var yaw: float=game.camera_yaw
+	var pitch: float=game.camera_pitch
+	touch(0,right,true)
+	drag(0,right+Vector2(50,-34))
+	for i in range(7): await physics_frame
+	if absf(game.player.position.x-initial.x)>.001 or absf(game.player.position.z-initial.z)>.001 or absf(angle_difference(yaw,game.camera_yaw))<.03 or absf(game.camera_pitch-pitch)<.01:
+		push_error("Right stick must only orbit")
 		quit(1)
 		return
+	touch(0,right,false)
+	game.camera_yaw=0.0
+	game.camera_pitch=pitch
+	touch(1,left,true)
+	drag(1,left+Vector2(0,-62))
+	for i in range(9): await physics_frame
+	if game.player.position.z>=initial.z-.07 or absf(game.camera_yaw)>.001 or absf(game.camera_pitch-pitch)>.001:
+		push_error("Left stick must only walk")
+		quit(1)
+		return
+	touch(0,right,true)
+	drag(0,right+Vector2(-55,18))
+	for i in range(12): await physics_frame
+	if absf(game.player.position.x-initial.x)>.005 or absf(game.player.velocity.x)>.005 or game.player.velocity.z>-.5 or absf(angle_difference(0.0,game.camera_yaw))<.1:
+		push_error("Looking changed walking direction")
+		quit(1)
+		return
+	drag(0,left)
+	if game.joystick.axis.y>-.8 or game.look_pad.axis.x>-.8:
+		push_error("Crossed fingers exchanged ownership")
+		quit(1)
+		return
+	touch(1,left,false)
+	if not game.joystick.axis.is_zero_approx() or game.look_pad.axis.is_zero_approx():
+		quit(1)
+		return
+	touch(0,left,false)
+	touch(2,left,true)
+	drag(2,left+Vector2(53,0))
+	game._open_modal("phone")
+	game._close_modal()
+	if game.joystick.finger!=-1 or not game.joystick.axis.is_zero_approx() or not game.look_pad.axis.is_zero_approx():
+		quit(1)
+		return
+	print("TOUCH_OK left only, right only, simultaneous heading, crossed thumbs, release and menu reset")
 	if game.town.MAP_HALF!=148.0 or game.town.street_light_positions.size()<45:
 		push_error("Extended city is missing")
 		quit(1)
