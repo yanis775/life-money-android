@@ -296,7 +296,7 @@ func _gable(parent: Node3D,h: float,mat: Material) -> void:
 		var left:=Vector3(-3.3,h,z)
 		var right:=Vector3(3.3,h,z)
 		var peak:=Vector3(0,h+1.26,z)
-		var verts: Array[Vector3]=[left,peak,right] if z>0 else [right,peak,left]
+		var verts = [left,peak,right] if z>0 else [right,peak,left]
 		for v in verts:
 			st.set_normal(Vector3(0,0,signf(z)))
 			st.add_vertex(v)
