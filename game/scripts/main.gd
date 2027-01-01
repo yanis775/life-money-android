@@ -1,0 +1,1011 @@
+extends Node3D
+
+const Economy = preload("res://scripts/economy.gd")
+const Vehicles = preload("res://scripts/vehicles.gd")
+const Town = preload("res://scripts/town.gd")
+const Joystick = preload("res://scripts/joystick.gd")
+const Minimap = preload("res://scripts/minimap.gd")
+const WEATHER_NAMES := ["Ensoleillé","Nuageux","Pluie"]
+const NIGHT_DURATION := 210.0
+const TARGET := 1000000.0
+
+var econ: Economy = Economy.new()
+var town: Town = Town.new()
+var player: CharacterBody3D
+var person: Node3D
+var limbs: Array[Node3D] = []
+var car_visual: Node3D
+var parked_cars: Dictionary = {}
+var walking_collision: CollisionShape3D
+var driving_collision: CollisionShape3D
+var fleet_detail_id: int = -1
+var vehicle_speed: float = 0.0
+var dust: GPUParticles3D
+var camera: Camera3D
+var camera_yaw := 0.0
+var joystick: Joystick
+var drive_mode := false
+var clock := 8.0
+var weather := 0
+var weather_timer := 0.0
+var market_timer := 0.0
+var save_timer := 0.0
+var light_timer := 0.0
+var ui_timer := 0.0
+var rng := RandomNumberGenerator.new()
+var job_index := -1
+var job_step := 0
+var lawn_done: Array[int] = []
+var cooldowns: Array[float] = [0,0,0,0,0]
+var mission_target := Vector3.ZERO
+var has_target := false
+var work_meter := 0.0
+var playing_time := 0.0
+var modal_kind := ""
+var last_note := ""
+var note_time := 0.0
+var goal_shown := false
+var cash_label: Label
+var worth_label: Label
+var stats_label: Label
+var guide_label: Label
+var mission_label: Label
+var toast_label: Label
+var context_button: Button
+var car_button: Button
+var job_bar: ProgressBar
+var ui: Control
+var modal: PanelContainer
+var modal_scroll: ScrollContainer
+var modal_list: VBoxContainer
+var blur_rect: ColorRect
+var blur_mat: ShaderMaterial
+var camera_drag := -1
+var compass: Label
+var minimap: Minimap
+
+func _ready() -> void:
+	rng.randomize()
+	econ.load_game()
+	add_child(town)
+	town.build()
+	_build_player()
+	_build_ui()
+	_apply_quality()
+	_refresh_cars()
+	town.update_weather(clock,weather,econ.quality,player.global_position)
+	_refresh_hud()
+	_pick_target(0)
+	_note("Tu as hérité de 500 € ! Rejoins le jardin pour ton premier travail." if econ.jobs==0 else "Bon retour dans LIFE MONEY.",8)
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "Joueur"
+	player.position = Vector3(0,0.2,17)
+	player.floor_snap_length = 0.3
+	player.floor_max_angle = deg_to_rad(50)
+	add_child(player)
+	var coll := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.37
+	shape.height = 1.8
+	coll.shape = shape
+	coll.position.y = 0.90
+	player.add_child(coll)
+	walking_collision=coll
+	driving_collision=CollisionShape3D.new()
+	var drive_shape:=BoxShape3D.new()
+	drive_shape.size=Vector3(1.7,1.05,3.3)
+	driving_collision.shape=drive_shape
+	driving_collision.position.y=0.58
+	driving_collision.disabled=true
+	player.add_child(driving_collision)
+	person = Node3D.new()
+	player.add_child(person)
+	var shirt := town.material(Color(0.13,0.43,0.50),0.84)
+	var skin := town.material(Color(0.68,0.42,0.29),0.88)
+	var pants := town.material(Color(0.12,0.17,0.25),0.88)
+	var shoes := town.material(Color(0.10,0.10,0.11),0.88)
+	town.box(person,Vector3(0,1.19,0),Vector3(0.56,0.63,0.31),shirt)
+	town.sphere(person,Vector3(0,1.72,0),Vector3(0.38,0.45,0.36),skin)
+	town.sphere(person,Vector3(0,1.88,0.025),Vector3(0.39,0.17,0.37),shoes)
+	for x in [-0.16,0.16]:
+		var leg := Node3D.new()
+		leg.position = Vector3(x,0.9,0)
+		person.add_child(leg)
+		town.box(leg,Vector3(0,-0.36,0),Vector3(0.24,0.68,0.25),pants)
+		town.box(leg,Vector3(0,-0.79,-0.045),Vector3(0.26,0.20,0.40),shoes)
+		limbs.append(leg)
+	for x in [-0.37,0.37]:
+		var arm := Node3D.new()
+		arm.position = Vector3(x,1.45,0)
+		person.add_child(arm)
+		town.box(arm,Vector3(0,-0.17,0),Vector3(0.18,0.34,0.19),shirt)
+		town.box(arm,Vector3(0,-0.45,0),Vector3(0.16,0.25,0.16),skin)
+		limbs.append(arm)
+	camera = Camera3D.new()
+	camera.fov = 70
+	camera.near = 0.15
+	camera.far = 180.0
+	add_child(camera)
+	camera.current = true
+	camera.position = player.position+Vector3(0,5.5,8)
+	camera.look_at(player.position+Vector3(0,1.5,0))
+	dust = town.particles(player.position)
+	dust.local_coords = false
+
+func _refresh_cars() -> void:
+	for node in parked_cars.values():
+		if is_instance_valid(node):
+			node.queue_free()
+	parked_cars.clear()
+	for i in range(econ.owned_cars.size()):
+		if not econ.owned_cars[i]:
+			continue
+		var node:=town.car_model(Vehicles.PAINTS[i],i)
+		var slot: int=econ.car_slots[i]
+		node.position=Vehicles.SLOT_POSITIONS[slot] if econ.car_at_slot[i] else econ.car_positions[i]
+		node.rotation.y=0.0 if econ.car_at_slot[i] else econ.car_angles[i]
+		add_child(node)
+		parked_cars[i]=node
+		if drive_mode and econ.car==i:
+			node.hide()
+	var counts: Array[int]=[]
+	for g in range(econ.garages.size()):
+		counts.append(econ.garage_used(g))
+	town.update_garages(econ.garages,counts)
+
+func _nearest_vehicle() -> int:
+	var found: int=-1
+	var distance: float=4.5
+	for i in parked_cars.keys():
+		var node: Node3D=parked_cars[i]
+		if not node.visible:
+			continue
+		var d:=player.global_position.distance_to(node.global_position)
+		if d<distance:
+			distance=d
+			found=int(i)
+	return found
+
+func _toggle_car() -> void:
+	if modal_kind!="":
+		return
+	if job_index>=0 and job_step>0:
+		_note("Termine ton activité à pied.")
+		return
+	if drive_mode:
+		if vehicle_speed>2.0:
+			_note("Arrête la voiture avant de descendre.")
+			return
+		var node: Node3D=parked_cars[econ.car]
+		node.position=Vector3(player.position.x,0.0,player.position.z)
+		node.rotation.y=car_visual.rotation.y
+		node.show()
+		econ.car_at_slot[econ.car]=false
+		econ.car_positions[econ.car]=node.position
+		econ.car_angles[econ.car]=node.rotation.y
+		drive_mode=false
+		person.rotation.y=car_visual.rotation.y
+		person.show()
+		car_visual.queue_free()
+		car_visual=null
+		walking_collision.set_deferred("disabled",false)
+		driving_collision.set_deferred("disabled",true)
+		player.position+=Vector3(1.8,0,0).rotated(Vector3.UP,person.rotation.y)
+		player.position.x=clampf(player.position.x,-73.0,73.0)
+		player.position.z=clampf(player.position.z,-73.0,73.0)
+		player.velocity=Vector3.ZERO
+		_note("Voiture garée. Retrouve-la dans Ma collection.")
+	else:
+		if econ.fleet_count()==0:
+			_note("Achète d'abord une voiture au concessionnaire.")
+			_target(town.garage_position)
+			return
+		var near_id:=_nearest_vehicle()
+		if near_id<0:
+			if econ.car>=0 and parked_cars.has(econ.car):
+				var selected: Node3D=parked_cars[econ.car]
+				_target(selected.global_position)
+			_note("Approche-toi d'une voiture de ta collection.")
+			return
+		econ.car=near_id
+		if econ.fuel<=0:
+			_note("Réservoir vide : utilise le bouton Faire le plein dans Ma collection.")
+			return
+		var node: Node3D=parked_cars[econ.car]
+		car_visual=town.car_model(Vehicles.PAINTS[econ.car],econ.car)
+		player.add_child(car_visual)
+		car_visual.rotation.y=node.rotation.y
+		player.position=node.position+Vector3(0,0.12,0)
+		player.velocity=Vector3.ZERO
+		node.hide()
+		person.hide()
+		drive_mode=true
+		var drive_shape: BoxShape3D=driving_collision.shape as BoxShape3D
+		drive_shape.size=Vector3(1.65+float(econ.car)*0.023,1.05,3.25+float(econ.car)*0.11)
+		driving_collision.rotation.y=car_visual.rotation.y
+		walking_collision.set_deferred("disabled",true)
+		driving_collision.set_deferred("disabled",false)
+		_note(Vehicles.NAMES[econ.car]+" • %d ch • %d km/h max" % [Vehicles.HORSEPOWER[econ.car],Vehicles.actual_kmh(econ.car)])
+	econ.save_game()
+	_refresh_hud()
+
+func _input(event: InputEvent) -> void:
+	if modal_kind!="" or not is_instance_valid(camera):
+		return
+	# Glisser dans la partie droite de l'écran pour orienter la caméra.
+	if event is InputEventScreenTouch:
+		var s := get_viewport().get_visible_rect().size
+		if event.pressed and event.position.x>s.x*0.49 and event.position.x<s.x*0.82 and event.position.y>s.y*0.22 and event.position.y<s.y*0.80:
+			camera_drag = event.index
+		elif not event.pressed and event.index==camera_drag:
+			camera_drag = -1
+	elif event is InputEventScreenDrag and event.index==camera_drag:
+		camera_yaw -= event.relative.x*0.008
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_E:
+			_interact()
+		elif event.keycode==KEY_C:
+			_toggle_car()
+		elif event.keycode==KEY_R:
+			camera_yaw+=PI/4
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(player):
+		return
+	var movement := Vector2.ZERO
+	if modal_kind=="":
+		movement = joystick.axis
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP): movement.y-=1
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): movement.y+=1
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): movement.x-=1
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): movement.x+=1
+	movement = movement.limit_length()
+	var direction := Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
+	var walk_speed := 5.6
+	var max_speed: float = float(Vehicles.TOP_SPEED[econ.car]) if drive_mode else walk_speed
+	if drive_mode and econ.fuel<=0:
+		max_speed=0.0
+	var acceleration: float=float(Vehicles.ACCELERATION[econ.car]) if drive_mode else 35.0
+	if direction.length()<0.05:
+		acceleration=maxf(acceleration,18.0)
+	# Vector movement limits diagonal speed to the vehicle's actual top speed.
+	var motion:=Vector2(player.velocity.x,player.velocity.z)
+	motion=motion.move_toward(Vector2(direction.x,direction.z)*max_speed,delta*acceleration)
+	player.velocity.x=motion.x
+	player.velocity.z=motion.y
+	if player.is_on_floor():
+		player.velocity.y = -0.5
+	else:
+		player.velocity.y -= delta*22.0
+	player.move_and_slide()
+	var pace := Vector2(player.velocity.x,player.velocity.z).length()
+	vehicle_speed=pace if drive_mode else 0.0
+	if direction.length()>0.05:
+		var angle := atan2(-direction.x,-direction.z)
+		person.rotation.y = lerp_angle(person.rotation.y,angle,minf(1,delta*11))
+		if is_instance_valid(car_visual):
+			car_visual.rotation.y = lerp_angle(car_visual.rotation.y,angle,minf(1,delta*6))
+			driving_collision.rotation.y=car_visual.rotation.y
+	if drive_mode:
+		econ.fuel = maxf(0.0,econ.fuel-pace*delta*float(Vehicles.FUEL_RATE[econ.car]))
+		econ.car_at_slot[econ.car]=false
+		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
+		econ.car_angles[econ.car]=car_visual.rotation.y
+	else:
+		var stride := sin(playing_time*12.0)*minf(1.0,pace/4.5)*0.55
+		for i in range(limbs.size()):
+			limbs[i].rotation.x = stride if i==0 or i==3 else -stride
+	if player.position.y<-5:
+		player.position = Vector3(0,1,17)
+	var target := player.global_position+Vector3(0,1.3,0)
+	var offset := Vector3(0,5.0,8.5 if not drive_mode else 11.5).rotated(Vector3.UP,camera_yaw)
+	var query := PhysicsRayQueryParameters3D.create(target,target+offset)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var desired := target+offset
+	if not hit.is_empty():
+		desired = hit.position + hit.normal*0.45
+	camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
+	camera.look_at(target)
+	dust.position = player.position
+	dust.emitting = econ.quality>0 and (drive_mode and pace>7.5 or job_index==0 and job_step>0 and pace>0.8)
+	if blur_rect:
+		blur_rect.visible = econ.quality==2 and drive_mode and pace>7.5
+		blur_mat.set_shader_parameter("strength",clampf((pace-7.5)/550.0,0.0,0.026))
+	if job_index==0 and job_step>0:
+		for i in range(town.lawn_tiles.size()):
+			if not lawn_done.has(i) and player.position.distance_to(town.lawn_tiles[i].position)<1.02:
+				lawn_done.append(i)
+				town.lawn_tiles[i].material_override=town.mats.grass
+		if lawn_done.size()==town.lawn_tiles.size():
+			_finish_job()
+
+func _process(delta: float) -> void:
+	playing_time+=delta
+	for i in range(cooldowns.size()):
+		cooldowns[i]=maxf(0.0,cooldowns[i]-delta)
+	if modal_kind=="":
+		clock+=delta*24.0/NIGHT_DURATION
+		if clock>=24:
+			clock-=24
+			econ.next_day()
+			_note(econ.last_day_report,6)
+		weather_timer+=delta
+		if weather_timer>55:
+			weather_timer=0
+			weather=rng.randi_range(0,2)
+		market_timer+=delta
+		if market_timer>=12:
+			market_timer=0
+			econ.market_tick()
+	if job_index==1 and job_step>0:
+		work_meter=fposmod(work_meter+delta*0.85,1.0)
+	note_time=maxf(0.0,note_time-delta)
+	light_timer+=delta
+	if light_timer>0.7:
+		light_timer=0
+		town.update_weather(clock,weather,econ.quality,player.position)
+	save_timer+=delta
+	if save_timer>18:
+		save_timer=0
+		econ.save_game()
+	ui_timer+=delta
+	if ui_timer>0.15:
+		ui_timer=0
+		_refresh_hud()
+	if econ.net_worth()>=TARGET and not goal_shown:
+		goal_shown=true
+		_note("Objectif atteint ! Millionnaire. Continue à développer ton patrimoine.",10)
+		econ.save_game()
+
+func _pick_target(i: int) -> void:
+	_target(town.jobs[i].pos)
+
+func _target(p: Vector3) -> void:
+	mission_target=p
+	has_target=true
+
+func _near(p: Vector3,r: float=4.0) -> bool:
+	return Vector2(player.position.x-p.x,player.position.z-p.z).length()<=r
+
+func _nearest_job() -> int:
+	var result := -1
+	var dist := 4.5
+	for i in range(town.jobs.size()):
+		var p: Vector3 = town.jobs[i].pos
+		var d := Vector2(player.position.x-p.x,player.position.z-p.z).length()
+		if d<dist:
+			dist=d
+			result=i
+	return result
+
+func _interact() -> void:
+	if modal_kind!="":
+		return
+	if drive_mode:
+		_note("Descends de la voiture pour interagir.")
+		return
+	if job_index>=0:
+		_job_action()
+		return
+	var j := _nearest_job()
+	if j>=0:
+		_start_job(j)
+	elif town.nearest_garage(player.position)>=0:
+		_open_modal("garage")
+	elif _near(town.estate_position):
+		_open_modal("estate")
+	elif _near(town.home_position):
+		_open_modal("home")
+	else:
+		_note("Approche-toi d'un repère dans la ville.")
+
+func _start_job(i: int) -> void:
+	if cooldowns[i]>0:
+		_note("Ce client n'a pas encore besoin de toi. Choisis une autre mission.")
+		return
+	job_index=i
+	job_step=1
+	work_meter=0
+	_target(town.jobs[i].pos)
+	match i:
+		0:
+			lawn_done.clear()
+			for tile in town.lawn_tiles:
+				tile.material_override=town.mats.long_grass
+			_target(Vector3(-21,0,26))
+			_note("Marche sur les 12 carrés d'herbe pour tondre.")
+		1:
+			for part in town.furniture_parts:
+				part.show()
+			_note("Monte 4 pièces : appuie quand la jauge est entre 42 % et 68 %.")
+		2:
+			_note("Lave la voiture : 8 passages à effectuer.")
+		3:
+			_target(town.delivery_target)
+			_note("Colis récupéré ! Apporte-le au dépôt.")
+		4:
+			_target(Vector3(29,0,46))
+			_note("Carton chargé. Livre-le au point de déchargement.")
+
+func _job_action() -> void:
+	match job_index:
+		0:
+			_note("Déplace-toi sur les carrés d'herbe encore foncés.")
+		1:
+			if not _near(town.jobs[1].pos,5):
+				_note("Retourne à l'atelier.")
+				return
+			if work_meter>=0.42 and work_meter<=0.68:
+				town.furniture_parts[job_step-1].hide()
+				job_step+=1
+				_note("Pièce assemblée !")
+				if job_step>=5:
+					_finish_job()
+			else:
+				_note("Pas encore aligné : vise le milieu de la jauge.")
+		2:
+			if not _near(town.jobs[2].pos,5):
+				_note("Retourne à la voiture du client.")
+				return
+			job_step+=1
+			if job_step>=9: _finish_job()
+			else: _note("Nettoyage : %d / 8" % (job_step-1),1.2)
+		3:
+			if _near(town.delivery_target,4):
+				_finish_job()
+			else:
+				_note("Suis le repère du dépôt de livraison.")
+		4:
+			var unload := Vector3(29,0,46)
+			if not _near(mission_target,4):
+				_note("Atteins le lieu indiqué.")
+				return
+			if job_step%2==1:
+				if job_step>=5:
+					_finish_job()
+				else:
+					job_step+=1
+					_target(town.jobs[4].pos)
+					_note("Carton livré. Retourne chercher le suivant.")
+			else:
+				job_step+=1
+				_target(unload)
+				_note("Carton chargé. Rapporte-le au point de déchargement.")
+
+func _finish_job() -> void:
+	if job_index<0:
+		return
+	var j: Dictionary=town.jobs[job_index]
+	var bonus := minf(1.5,1.0+float(econ.reputation)*0.006)
+	var reward := roundf(float(j.reward)*bonus)
+	econ.earned(reward)
+	cooldowns[job_index]=25
+	_note("%s terminé : +%.0f €" % [j.name,reward],5)
+	job_index=-1
+	job_step=0
+	has_target=false
+	econ.save_game()
+
+func _note(t: String,seconds: float=4.0) -> void:
+	last_note=t
+	note_time=seconds
+	if is_instance_valid(toast_label):
+		toast_label.text=t
+
+func _money(n: float) -> String:
+	return "%d €" % roundi(n)
+
+func _refresh_hud() -> void:
+	cash_label.text=_money(econ.cash)
+	worth_label.text="Patrimoine : "+_money(econ.net_worth())
+	var h:=floori(clock)
+	var minute:=floori((clock-h)*60)
+	stats_label.text="Jour %d   %02d:%02d   •   %s\nRéputation %d  |  Objectif : 1 000 000 €  (%.1f %%)" % [econ.day,h,minute,WEATHER_NAMES[weather],econ.reputation,clampf(econ.net_worth()/TARGET*100,0,100)]
+	var nearby := _nearest_job()
+	if drive_mode:
+		context_button.text="Descends pour agir"
+	elif job_index>=0:
+		context_button.text=["Tondre","Assembler","Nettoyer","Déposer","Transporter"][job_index]
+	elif nearby>=0:
+		context_button.text="Travailler"
+	elif town.nearest_garage(player.position)>=0:
+		context_button.text="Garage"
+	elif _near(town.estate_position):
+		context_button.text="Agence"
+	elif _near(town.home_position):
+		context_button.text="Maison"
+	else:
+		context_button.text="Interagir"
+	if drive_mode:
+		car_button.text="Descendre • %d km/h\nCarburant %d%%" % [roundi(vehicle_speed*3.6),roundi(econ.fuel)]
+	elif econ.fleet_count()>0:
+		car_button.text="Monter • %d voiture%s" % [econ.fleet_count(),"s" if econ.fleet_count()>1 else ""]
+	else:
+		car_button.text="Voiture"
+	toast_label.text=last_note if note_time>0 else ""
+	mission_label.text="Explore la ville • Téléphone pour trouver une activité."
+	job_bar.visible=job_index>=0
+	var progress:=0.0
+	match job_index:
+		0:
+			mission_label.text="Tondre la pelouse : %d / 12" % lawn_done.size()
+			progress=float(lawn_done.size())/12.0
+		1:
+			mission_label.text="Assembler : %d / 4 • vise 42–68 %." % (job_step-1)
+			progress=work_meter
+		2:
+			mission_label.text="Lavage : %d / 8" % (job_step-1)
+			progress=float(job_step-1)/8.0
+		3:
+			mission_label.text="Livraison : remettre le colis au dépôt."
+			progress=0.5
+		4:
+			mission_label.text="Déménagement : carton %d / 3." % (int((job_step+1)/2))
+			progress=float(job_step)/5.0
+	job_bar.value=progress*100
+	minimap.player_pos=player.position
+	minimap.objective=mission_target
+	minimap.objective_visible=has_target
+	minimap.vehicle_markers.clear()
+	for node in parked_cars.values():
+		if is_instance_valid(node) and node.visible:
+			minimap.vehicle_markers.append(node.position)
+	minimap.queue_redraw()
+	if has_target:
+		var d := mission_target-player.position
+		var local_d := d.rotated(Vector3.UP,-camera_yaw)
+		var heading := "↑" if local_d.z<0 else "↓"
+		if absf(local_d.x)>absf(local_d.z)*1.3:
+			heading="→" if local_d.x>0 else "←"
+		guide_label.text="%s  REPÈRE  •  %d m" % [heading,roundi(Vector2(d.x,d.z).length())]
+	else:
+		guide_label.text="LIFE MONEY  •  Quartier Rivage"
+	compass.text=["N","E","S","O"][posmod(roundi(-camera_yaw/(PI/2)),4)]
+
+func _style(bg: Color, radius: int=13, border: Color=Color(0.25,0.44,0.48,0.8)) -> StyleBoxFlat:
+	var s:=StyleBoxFlat.new()
+	s.bg_color=bg
+	s.border_color=border
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left=15
+	s.content_margin_right=15
+	s.content_margin_top=8
+	s.content_margin_bottom=8
+	return s
+
+func _text(parent: Control, content: String, font_size: int=20, color: Color=Color.WHITE) -> Label:
+	var l:=Label.new()
+	l.text=content
+	l.add_theme_font_size_override("font_size",font_size)
+	l.add_theme_color_override("font_color",color)
+	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+func _button(parent: Control, title: String, fn: Callable, strong: bool=false) -> Button:
+	var b:=Button.new()
+	b.text=title
+	b.custom_minimum_size=Vector2(0,48)
+	b.add_theme_font_size_override("font_size",20)
+	b.add_theme_stylebox_override("normal",_style(Color(0.10,0.46,0.39,0.96) if strong else Color(0.09,0.17,0.21,0.94)))
+	b.add_theme_stylebox_override("hover",_style(Color(0.15,0.35,0.39)))
+	b.add_theme_stylebox_override("pressed",_style(Color(0.20,0.58,0.48)))
+	b.add_theme_stylebox_override("focus",_style(Color(0.12,0.23,0.30),13,Color(0.4,0.8,0.7)))
+	b.pressed.connect(fn)
+	parent.add_child(b)
+	return b
+
+func _panel(parent: Control,p: Vector2,d: Vector2) -> PanelContainer:
+	var panel:=PanelContainer.new()
+	panel.position=p
+	panel.size=d
+	panel.add_theme_stylebox_override("panel",_style(Color(0.025,0.075,0.11,0.89)))
+	parent.add_child(panel)
+	return panel
+
+func _build_ui() -> void:
+	var fx:=CanvasLayer.new()
+	fx.layer=1
+	add_child(fx)
+	blur_rect=ColorRect.new()
+	blur_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	blur_mat=ShaderMaterial.new()
+	blur_mat.shader=preload("res://shaders/blur.gdshader")
+	blur_rect.material=blur_mat
+	fx.add_child(blur_rect)
+	blur_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blur_rect.hide()
+	var hud:=CanvasLayer.new()
+	hud.layer=2
+	add_child(hud)
+	ui=Control.new()
+	hud.add_child(ui)
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var left:=_panel(ui,Vector2(22,18),Vector2(310,105))
+	var money_v:=VBoxContainer.new()
+	left.add_child(money_v)
+	_text(money_v,"LIFE MONEY   /   SOLDE",15,Color(0.53,0.84,0.77))
+	cash_label=_text(money_v,"500 €",32,Color(0.55,1,0.77))
+	worth_label=_text(money_v,"Patrimoine",17)
+	var top:=_panel(ui,Vector2(350,18),Vector2(540,93))
+	var topv:=VBoxContainer.new()
+	top.add_child(topv)
+	stats_label=_text(topv,"",18)
+	guide_label=_text(topv,"",22,Color(1,0.86,0.48))
+	var phone:=_button(ui,"Téléphone",func(): _open_modal("phone"),true)
+	phone.position=Vector2(1045,18)
+	phone.size=Vector2(211,58)
+	compass=_text(ui,"N",23)
+	compass.position=Vector2(1209,90)
+	var note:=_panel(ui,Vector2(345,124),Vector2(555,57))
+	note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	toast_label=_text(note,"",18,Color(1,0.9,0.63))
+	var task:=_panel(ui,Vector2(345,592),Vector2(555,108))
+	task.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var task_v:=VBoxContainer.new()
+	task.add_child(task_v)
+	mission_label=_text(task_v,"",20)
+	job_bar=ProgressBar.new()
+	job_bar.max_value=100
+	job_bar.show_percentage=false
+	job_bar.custom_minimum_size.y=15
+	job_bar.add_theme_stylebox_override("background",_style(Color(0.15,0.22,0.26),4))
+	job_bar.add_theme_stylebox_override("fill",_style(Color(0.32,0.84,0.63),4))
+	task_v.add_child(job_bar)
+	joystick=Joystick.new()
+	joystick.position=Vector2(24,480)
+	joystick.size=Vector2(200,200)
+	ui.add_child(joystick)
+	var nav:=_button(ui,"Missions",func(): _open_modal("jobs"))
+	nav.position=Vector2(22,137)
+	nav.size=Vector2(182,46)
+	minimap=Minimap.new()
+	minimap.position=Vector2(22,195)
+	minimap.size=Vector2(190,190)
+	for j in town.jobs:
+		minimap.locations.append(j.pos)
+	for pos in Vehicles.GARAGE_CENTERS:
+		minimap.locations.append(pos)
+	minimap.locations.append(town.estate_position)
+	ui.add_child(minimap)
+	context_button=_button(ui,"Interagir",_interact,true)
+	context_button.position=Vector2(1013,489)
+	context_button.size=Vector2(242,76)
+	car_button=_button(ui,"Voiture",_toggle_car)
+	car_button.position=Vector2(1013,582)
+	car_button.size=Vector2(242,68)
+	var rotate:=_button(ui,"Caméra ↻",func(): camera_yaw+=PI/2)
+	rotate.position=Vector2(1060,414)
+	rotate.size=Vector2(195,52)
+	modal=_panel(ui,Vector2(205,96),Vector2(870,530))
+	modal.add_theme_stylebox_override("panel",_style(Color(0.025,0.08,0.115,0.99),20,Color(0.36,0.71,0.65)))
+	var modal_v:=VBoxContainer.new()
+	modal.add_child(modal_v)
+	var close:=_button(modal_v,"FERMER  ×",_close_modal)
+	close.size_flags_horizontal=Control.SIZE_SHRINK_END
+	modal_scroll=ScrollContainer.new()
+	modal_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	modal_scroll.custom_minimum_size=Vector2(800,420)
+	modal_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	modal_v.add_child(modal_scroll)
+	modal_list=VBoxContainer.new()
+	modal_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	modal_list.add_theme_constant_override("separation",10)
+	modal_scroll.add_child(modal_list)
+	modal.hide()
+
+func _close_modal() -> void:
+	modal_kind=""
+	modal.hide()
+	joystick.axis=Vector2.ZERO
+	joystick.show()
+
+func _open_modal(kind: String) -> void:
+	modal_kind=kind
+	joystick.axis=Vector2.ZERO
+	joystick.hide()
+	for c in modal_list.get_children():
+		modal_list.remove_child(c)
+		c.queue_free()
+	modal.show()
+	modal_scroll.scroll_vertical=0
+	match kind:
+		"phone":
+			_title("TON TÉLÉPHONE","Solde : "+_money(econ.cash)+"   •   Patrimoine : "+_money(econ.net_worth()))
+			_button(modal_list,"Missions et carte",func(): _open_modal("jobs"),true)
+			_button(modal_list,"Bourse et portefeuille",func(): _open_modal("market"))
+			_button(modal_list,"Immobilier et loyers",func(): _open_modal("estate"))
+			_button(modal_list,"Voitures et garages • %d/%d places" % [econ.fleet_count(),econ.capacity()],func(): _open_modal("garage"))
+			_button(modal_list,"Journal de progression",func(): _open_modal("progress"))
+			_button(modal_list,"Réglages graphiques et sauvegarde",func(): _open_modal("settings"))
+		"jobs":
+			_title("PETITS BOULOTS","Choisis une activité. Rejoins son repère et appuie sur Travailler.")
+			for i in range(town.jobs.size()):
+				var j: Dictionary=town.jobs[i]
+				_button(modal_list,"%s   •   +%d €   %s" % [j.name,j.reward,"(client occupé)" if cooldowns[i]>0 else ""],_navigate.bind(town.jobs[i].pos))
+			_button(modal_list,"Repère : agence immobilière",_navigate.bind(town.estate_position))
+			_button(modal_list,"Repère : garage",_navigate.bind(town.garage_position))
+			_button(modal_list,"Repère : maison",_navigate.bind(town.home_position))
+			if job_index>=0:
+				_button(modal_list,"Annuler la mission en cours",_cancel_job)
+		"market":
+			_title("BOURSE • MARCHÉ FICTIF",econ.market_news+" Les cours évoluent toutes les 12 secondes de jeu.")
+			for i in range(3):
+				_text(modal_list,"%s   |   Cours %.2f €   |   Actions : %d   |   Valeur %s" % [Economy.COMPANIES[i],econ.prices[i],econ.shares[i],_money(econ.prices[i]*econ.shares[i])],20,Color(0.75,0.93,0.88))
+				var line:=HBoxContainer.new()
+				modal_list.add_child(line)
+				for qty in [1,5,25]:
+					var b:=_button(line,"Acheter %d" % qty,_buy_stock.bind(i,qty))
+					b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				var sell:=_button(line,"Tout vendre",_sell_stock.bind(i))
+				sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			_text(modal_list,"Simulation uniquement : les performances futures ne sont pas garanties.",16,Color(0.7,0.8,0.83))
+		"estate":
+			_title("PATRIMOINE IMMOBILIER","Achète, rénove, perçois des loyers chaque jour. Les prix fluctuent et les logements peuvent rester vacants.")
+			for i in range(econ.homes.size()):
+				var price: float=econ.property_value(i)
+				var cost:=roundf(float(Economy.PRICES[i])*0.12)
+				_text(modal_list,"%s   |   %s   |   Loyer %.0f €/jour %s" % [Economy.IDENTITIES[i],_money(price),econ.rent(i),"• Possédé" if econ.homes[i] else ""],20,Color(0.75,0.93,0.88))
+				if not econ.homes[i]:
+					_button(modal_list,"Acheter "+_money(price),_buy_home.bind(i))
+				else:
+					var line:=HBoxContainer.new()
+					modal_list.add_child(line)
+					if not econ.renovated[i]:
+						var b:=_button(line,"Rénover "+_money(cost),_renovate.bind(i))
+						b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+					var sell:=_button(line,"Revendre "+_money(price*0.95),_sell_home.bind(i))
+					sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		"garage":
+			_title("CENTRE AUTOMOBILE","Collection : %d véhicules • %d places • %s disponibles" % [econ.fleet_count(),econ.capacity(),_money(econ.cash)])
+			_button(modal_list,"Concessionnaire • 12 voitures",func(): _open_modal("dealer"),true)
+			_button(modal_list,"Ma collection • conduire, ranger, vendre",func(): _open_modal("fleet"))
+			_button(modal_list,"Acheter et gérer mes garages",func(): _open_modal("garages"))
+			_button(modal_list,"Se rendre au concessionnaire",_navigate.bind(town.garage_position))
+		"dealer":
+			_title("CONCESSIONNAIRE","Plus une voiture coûte cher, plus elle accélère fort et atteint une vitesse élevée. Les places de rangement sont limitées.")
+			_button(modal_list,"Retour au centre automobile",func(): _open_modal("garage"))
+			for i in range(Vehicles.NAMES.size()):
+				_text(modal_list, "%s • %s • %s" % [Vehicles.NAMES[i],Vehicles.TYPES[i],_money(Vehicles.PRICES[i])],22,Color(0.75,0.96,0.89))
+				_text(modal_list,"%d ch   |   %d km/h max   |   %.1f m/s²   |   %.0f €/jour" % [Vehicles.HORSEPOWER[i],Vehicles.actual_kmh(i),Vehicles.ACCELERATION[i],Vehicles.daily_cost(i)],18)
+				var b:=_button(modal_list,"Déjà dans ta collection" if econ.owned_cars[i] else "Acheter "+_money(Vehicles.PRICES[i]),_buy_vehicle.bind(i),not econ.owned_cars[i] and econ.cash>=Vehicles.PRICES[i] and econ.free_slot()>=0)
+				b.disabled=econ.owned_cars[i]
+		"fleet":
+			_title("MA COLLECTION","%d/%d places utilisées. Choisis une voiture pour la retrouver, la ravitailler ou la ranger." % [econ.fleet_count(),econ.capacity()])
+			_button(modal_list,"Retour au centre automobile",func(): _open_modal("garage"))
+			if econ.fleet_count()==0:
+				_text(modal_list,"Aucune voiture pour le moment.",22)
+				_button(modal_list,"Voir les voitures à vendre",func(): _open_modal("dealer"),true)
+			for i in range(econ.owned_cars.size()):
+				if not econ.owned_cars[i]:
+					continue
+				var g:=Vehicles.garage_for_slot(econ.car_slots[i])
+				_text(modal_list,"%s • %d ch • %s  %s" % [Vehicles.NAMES[i],Vehicles.HORSEPOWER[i],Vehicles.GARAGE_NAMES[g],"(en conduite)" if drive_mode and econ.car==i else ""],20,Color(0.75,0.96,0.89))
+				_button(modal_list,"Gérer • carburant %d%%" % roundi(econ.car_fuels[i]),_vehicle_detail.bind(i))
+		"vehicle":
+			var i:=fleet_detail_id
+			if i<0 or not econ.owned_cars[i]:
+				_open_modal("fleet")
+				return
+			var g:=Vehicles.garage_for_slot(econ.car_slots[i])
+			_title(Vehicles.NAMES[i],"%s • %d ch • %d km/h max • carburant %d%%" % [Vehicles.TYPES[i],Vehicles.HORSEPOWER[i],Vehicles.actual_kmh(i),roundi(econ.car_fuels[i])])
+			_text(modal_list,"Place réservée : "+Vehicles.GARAGE_NAMES[g]+" • n°"+str(econ.car_slots[i]+1),20)
+			_button(modal_list,"Retour à ma collection",func(): _open_modal("fleet"))
+			_button(modal_list,"Localiser et rejoindre",_locate_vehicle.bind(i),true)
+			_button(modal_list,"Faire le plein • "+_money(Vehicles.fuel_cost(i,econ.car_fuels[i])),_refuel_vehicle.bind(i))
+			_text(modal_list,"Rangement : le service de voiturier ramène la voiture à la place sélectionnée.",18)
+			for k in range(econ.garages.size()):
+				if econ.garages[k]:
+					var available:=econ.free_slot(k,i)>=0
+					var b:=_button(modal_list,"Ranger • %s (%d/%d)" % [Vehicles.GARAGE_NAMES[k],econ.garage_used(k),Vehicles.GARAGE_CAPACITIES[k]],_store_vehicle.bind(i,k))
+					b.disabled=not available or drive_mode
+			_button(modal_list,"Revendre • "+_money(float(Vehicles.PRICES[i])*0.70),func(): _open_modal("sell_vehicle"))
+		"sell_vehicle":
+			var i:=fleet_detail_id
+			_title("REVENDRE CE VÉHICULE ?","%s • %s crédités sur ton compte • la place sera libérée." % [Vehicles.NAMES[i],_money(roundf(float(Vehicles.PRICES[i])*0.70))])
+			_button(modal_list,"Confirmer la revente",_sell_vehicle.bind(i))
+			_button(modal_list,"Annuler",func(): _open_modal("vehicle"),true)
+		"garages":
+			_title("MES GARAGES","%d places au total, %d utilisées. Chaque voiture occupe une place même en circulation." % [econ.capacity(),econ.fleet_count()])
+			_button(modal_list,"Retour au centre automobile",func(): _open_modal("garage"))
+			for i in range(Vehicles.GARAGE_NAMES.size()):
+				_text(modal_list,"%s • %d places • %s" % [Vehicles.GARAGE_NAMES[i],Vehicles.GARAGE_CAPACITIES[i],"Possédé" if econ.garages[i] else _money(Vehicles.GARAGE_PRICES[i])],24,Color(0.75,0.96,0.89))
+				if econ.garages[i]:
+					_text(modal_list,"%d / %d occupées" % [econ.garage_used(i),Vehicles.GARAGE_CAPACITIES[i]],18)
+					for car_id in range(econ.owned_cars.size()):
+						if econ.owned_cars[car_id] and Vehicles.garage_for_slot(econ.car_slots[car_id])==i:
+							_button(modal_list,"Gérer "+Vehicles.NAMES[car_id],_vehicle_detail.bind(car_id))
+				else:
+					_button(modal_list,"Acheter "+_money(Vehicles.GARAGE_PRICES[i]),_buy_garage.bind(i),econ.cash>=Vehicles.GARAGE_PRICES[i])
+				_button(modal_list,"Localiser ce garage",_navigate.bind(Vehicles.GARAGE_CENTERS[i]))
+		"home":
+			_title("TA MAISON","Repose-toi jusqu'au prochain jour, ou continue d'explorer.")
+			_button(modal_list,"Dormir jusqu'à demain",_sleep,true)
+			_button(modal_list,"Sauvegarder",_save_and_close)
+		"progress":
+			_title("DE 500 € À MILLIONNAIRE","Patrimoine : "+_money(econ.net_worth())+"   |   Missions : "+str(econ.jobs))
+			for amount in [1000,5000,10000,50000,100000,500000,1000000]:
+				_text(modal_list,("✓  " if econ.net_worth()>=amount else "○  ")+_money(amount),26)
+			if econ.last_day_report!="":
+				_text(modal_list,econ.last_day_report,18)
+		"settings":
+			_title("RÉGLAGES","Les effets avancés demandent plus de puissance et d'énergie.")
+			for i in range(3):
+				_button(modal_list,["Économie • ombres limitées","Équilibré • nuages et particules","Élevé • nuages plus détaillés + flou de vitesse"][i]+("  ✓" if econ.quality==i else ""),_set_quality.bind(i))
+			_button(modal_list,"Sauvegarder la partie",_save_and_close)
+			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
+
+func _title(title: String,subtitle: String) -> void:
+	_text(modal_list,title,29,Color(0.51,0.94,0.78))
+	_text(modal_list,subtitle,19,Color(0.77,0.86,0.88))
+	if last_note!="" and note_time>0:
+		_text(modal_list,last_note,17,Color(1.0,0.86,0.48))
+
+func _buy_stock(i: int, qty: int) -> void:
+	var price: float=econ.prices[i]*qty*1.005
+	if econ.pay(price):
+		econ.shares[i]+=qty
+		_note("Achat effectué : "+_money(price))
+		econ.save_game()
+	else:
+		_note("Solde insuffisant.")
+	_open_modal("market")
+
+func _sell_stock(i: int) -> void:
+	if econ.shares[i]>0:
+		var total: float=econ.prices[i]*econ.shares[i]*0.995
+		econ.cash+=total
+		econ.shares[i]=0
+		_note("Vente : +"+_money(total))
+		econ.save_game()
+	else:
+		_note("Aucune action à vendre.")
+	_open_modal("market")
+
+func _buy_home(i: int) -> void:
+	if not econ.homes[i] and econ.pay(econ.property_value(i)):
+		econ.homes[i]=true
+		econ.renovated[i]=false
+		_note("Bien acheté ! Les loyers arrivent à chaque nouveau jour.")
+		econ.save_game()
+	else:
+		_note("Achat impossible : solde insuffisant ou bien déjà possédé.")
+	_open_modal("estate")
+
+func _sell_home(i: int) -> void:
+	if econ.homes[i]:
+		var value: float=econ.property_value(i)*0.95
+		econ.cash+=value
+		econ.homes[i]=false
+		econ.renovated[i]=false
+		econ.save_game()
+		_note("Bien revendu : "+_money(value))
+	_open_modal("estate")
+
+func _renovate(i: int) -> void:
+	if econ.homes[i] and not econ.renovated[i] and econ.pay(roundf(float(Economy.PRICES[i])*0.12)):
+		econ.renovated[i]=true
+		econ.save_game()
+		_note("Rénovation terminée : valeur et loyers augmentés.")
+	else:
+		_note("Solde insuffisant ou rénovation indisponible.")
+	_open_modal("estate")
+
+func _buy_vehicle(i: int) -> void:
+	if econ.owned_cars[i]:
+		_note("Tu possèdes déjà ce modèle.")
+	elif drive_mode:
+		_note("Descends de ta voiture avant un nouvel achat.")
+	elif econ.free_slot()<0:
+		_note("Toutes tes places sont occupées. Achète un garage ou vends un véhicule.")
+	elif econ.buy_vehicle(i):
+		_refresh_cars()
+		var node: Node3D=parked_cars[i]
+		_target(node.position)
+		_note(Vehicles.NAMES[i]+" achetée ! Retrouve-la dans Ma collection.")
+	else:
+		_note("Solde insuffisant.")
+	_open_modal("dealer")
+
+func _buy_garage(i: int) -> void:
+	if econ.buy_garage(i):
+		_refresh_cars()
+		_note(Vehicles.GARAGE_NAMES[i]+" acheté : +%d places." % Vehicles.GARAGE_CAPACITIES[i])
+	else:
+		_note("Garage déjà possédé ou solde insuffisant.")
+	_open_modal("garages")
+
+func _vehicle_detail(i: int) -> void:
+	fleet_detail_id=i
+	_open_modal("vehicle")
+
+func _locate_vehicle(i: int) -> void:
+	if drive_mode:
+		_note("Tu dois descendre de ta voiture pour changer de véhicule.")
+		_open_modal("vehicle")
+		return
+	if not parked_cars.has(i):
+		return
+	econ.car=i
+	econ.save_game()
+	var node: Node3D=parked_cars[i]
+	_navigate(node.position)
+
+func _store_vehicle(i: int,g: int) -> void:
+	if drive_mode:
+		_note("Arrête-toi et descends d'abord de la voiture.")
+	elif econ.store_vehicle(i,g):
+		_refresh_cars()
+		_note(Vehicles.NAMES[i]+" rangée dans "+Vehicles.GARAGE_NAMES[g]+".")
+	else:
+		_note("Garage plein ou inaccessible.")
+	_open_modal("vehicle")
+
+func _sell_vehicle(i: int) -> void:
+	if drive_mode:
+		_note("Descends d'abord de ta voiture.")
+		_open_modal("vehicle")
+		return
+	econ.sell_vehicle(i)
+	_refresh_cars()
+	_note("Voiture revendue : "+Vehicles.NAMES[i]+". Une place a été libérée.")
+	_open_modal("fleet")
+
+func _refuel_vehicle(i: int) -> void:
+	if econ.owned_cars[i] and econ.pay(Vehicles.fuel_cost(i,econ.car_fuels[i])):
+		econ.car_fuels[i]=100
+		econ.save_game()
+		_note("Réservoir plein : "+Vehicles.NAMES[i]+".")
+	else:
+		_note("Solde insuffisant.")
+	_open_modal("vehicle")
+
+func _sleep() -> void:
+	if job_index>=0:
+		_note("Termine ou annule la mission avant de dormir.")
+		_close_modal()
+		return
+	econ.next_day()
+	clock=8.0
+	weather=rng.randi_range(0,2)
+	_close_modal()
+	_note(econ.last_day_report,7)
+
+func _apply_quality() -> void:
+	Engine.max_fps=30 if econ.quality==0 else 60
+	town.update_weather(clock,weather,econ.quality,player.position)
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if econ.quality==0 else Viewport.MSAA_2X
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
+		econ.save_game()
+
+func _navigate(p: Vector3) -> void:
+	if job_index>=0:
+		_note("Termine ou annule la mission en cours pour changer de destination.")
+		_close_modal()
+		return
+	_target(p)
+	_close_modal()
+
+func _cancel_job() -> void:
+	job_index=-1
+	job_step=0
+	has_target=false
+	_close_modal()
+
+func _save_and_close() -> void:
+	econ.save_game()
+	_note("Progression sauvegardée.")
+	_close_modal()
+
+func _set_quality(i: int) -> void:
+	econ.quality=i
+	_apply_quality()
+	econ.save_game()
+	_open_modal("settings")
