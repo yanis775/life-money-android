@@ -4,6 +4,8 @@ const District = preload("res://scripts/district.gd")
 const MAP_HALF := 148.0
 const ROADS := [-96.0,-42.0,0.0,42.0,96.0]
 # Ville originale construite à partir de volumes, de matériaux et d'une graine fixe.
+var pond: MeshInstance3D
+var optics:=preload("res://scripts/optics.gd").new()
 var mats: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var sun: DirectionalLight3D
@@ -84,6 +86,9 @@ func build() -> void:
 	var district:=District.new()
 	district.build(self)
 	_build_light_pool()
+	add_child(optics)
+	optics.setup(self)
+	_road_details()
 	# Bordures invisibles pour rester dans la carte.
 	for s in [-1,1]:
 		var b := box(self,Vector3(s*148,1,0),Vector3(1,2,296),mats.grass,true)
@@ -132,6 +137,11 @@ func _make_materials() -> void:
 	_apply_pbr(mats.concrete,"concrete",0.65)
 	_apply_pbr(mats.bark,"bark",1.0)
 	_apply_pbr(mats.fabric,"fabric",0.8)
+	_apply_pbr(mats.metal,"alloy",1.3)
+	mats.metal.metallic=.84
+	mats["tail"]=material(Color(.72,.018,.009),.22)
+	mats.tail.emission_enabled=true
+	mats.tail.emission=Color(1.0,.025,.006)
 	mats.glass.roughness=0.105
 	mats.glass.metallic=0.62
 	mats.glass.albedo_color=Color(0.23,0.32,0.38)
@@ -211,6 +221,7 @@ func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=f
 		v.visibility_range_end=110.0
 	v.position = Vector3.ZERO if solid else p
 	root.add_child(v)
+	if p.y+dims.y*.5<.21: v.layers=2
 	return v
 
 func sphere(parent: Node3D,p: Vector3, size: Vector3,mat: Material) -> MeshInstance3D:
@@ -409,9 +420,12 @@ func marker(title: String,p: Vector3,col: Color) -> void:
 func car_model(col: Color, model: int=0) -> Node3D:
 	var root := Node3D.new()
 	var paint := material(col,0.19,0.53)
+	_apply_pbr(paint,"lacquer",2.0,col)
+	paint.uv1_world_triplanar=false
+	paint.metallic=.62
 	paint.clearcoat_enabled=true
 	paint.clearcoat=0.93
-	paint.clearcoat_roughness=0.12
+	paint.clearcoat_roughness=0.075
 	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var id:=clampi(model,0,Vehicles.NAMES.size()-1)
 	var length: float=[3.35,3.55,4.10,4.18,4.38,4.45,4.32,4.40,4.55,4.45,4.63,4.72][id]
@@ -482,7 +496,7 @@ func car_model(col: Color, model: int=0) -> Node3D:
 				var spoke:=box(root,Vector3(x+side*.185,wheel+cos(angle)*wheel*.34,z+sin(angle)*wheel*.34),Vector3(.035,wheel*.53,.045),mats.metal)
 				spoke.rotation.x=angle
 		box(root,Vector3(x*0.66,base_y+0.16,-length*0.506),Vector3(width*0.25,0.13,0.065),mats.lamp)
-		box(root,Vector3(x*0.70,base_y+0.18,length*0.506),Vector3(width*0.23,0.12,0.065),material(Color(0.82,0.045,0.035),0.29))
+		box(root,Vector3(x*0.70,base_y+0.18,length*0.506),Vector3(width*0.23,0.12,0.065),mats.tail)
 		box(root,Vector3(x*0.83,0.23,length*0.507),Vector3(0.22,0.13,0.10),mats.metal)
 	box(root,Vector3(0,0.30,-length*0.505),Vector3(width*0.68,0.19,0.09),mats.rubber)
 	for i in range(3):
@@ -648,9 +662,11 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	sky_mat.set_shader_parameter("cloud_quality",[0.0,.45,1.0][quality])
 	sky_mat.set_shader_parameter("cloud_offset",cloud_clock)
 	_update_street_lighting(position_player,daylight,quality)
+	optics.lighting(self,quality,wet,clampf(1.0-daylight*1.65,0,1))
 	if RenderingServer.get_current_rendering_method()!="gl_compatibility":
 		environment.glow_enabled=quality==2
-		environment.glow_intensity=.28
+		environment.glow_intensity=.55
+		environment.glow_bloom=.045
 		environment.glow_hdr_threshold=1.15
 
 func resident(pos: Vector3) -> void:
@@ -740,8 +756,9 @@ func _update_street_lighting(pos: Vector3,daylight: float,quality: int) -> void:
 	var selected:=street_light_positions.duplicate()
 	selected.sort_custom(func(a: Vector3,b: Vector3): return a.distance_squared_to(pos)<b.distance_squared_to(pos))
 	var brightness:=clampf(1.0-daylight*1.65,0,1)
-	mats.lamp.emission_energy_multiplier=0.15+brightness*2.7
-	mats.window_glow.emission_energy_multiplier=brightness*0.9
+	mats.lamp.emission_energy_multiplier=0.15+brightness*5.2
+	mats.window_glow.emission_energy_multiplier=brightness*1.35
+	mats.tail.emission_energy_multiplier=.12+brightness*3.2
 	for i in range(street_light_pool.size()):
 		var light: OmniLight3D=street_light_pool[i]
 		var count:=3 if quality==0 else 6 if quality==1 else 9
@@ -822,3 +839,25 @@ func capsule_part(parent: Node3D,p: Vector3,r: float,h: float,scale_xyz: Vector3
 	node.material_override=mat
 	parent.add_child(node)
 	return node
+
+func _road_details() -> void:
+	var studs: Array[Transform3D]=[]
+	var grates: Array[Transform3D]=[]
+	for road in ROADS:
+		for i in range(-23,24):
+			var along:=float(i)*6.0
+			var crossing:=false
+			for r in ROADS:
+				if absf(along-r)<6: crossing=true
+			if crossing: continue
+			for side in [-1,1]:
+				var edge: float=road+side*3.58
+				studs.append(Transform3D(Basis.IDENTITY,Vector3(along,.091,edge)))
+				studs.append(Transform3D(Basis.IDENTITY,Vector3(edge,.091,along)))
+				if i%4==0:
+					for k in range(6):
+						var u:=along+float(k)*.085
+						grates.append(Transform3D(Basis.IDENTITY,Vector3(u,.078,edge)))
+						grates.append(Transform3D(Basis(Vector3.UP,PI/2),Vector3(edge,.078,u)))
+	multibox(self,Vector3(.105,.026,.105),mats.marking,studs,80).layers=2
+	multibox(self,Vector3(.052,.009,.38),mats.rubber,grates,60).layers=2

@@ -104,3 +104,13 @@ def build(name,n,seed):
     save_material(name,a,h,rough,ao,normal=2.0 if name in ("brick","roof","bark") else 1.45)
 for i,name in enumerate(["asphalt","brick","plaster","concrete","paving","roof","wood","grass","bark","fabric"]):
     build(name,1024 if name in ("asphalt","brick","grass","paving") else 512,9001+313*i)
+
+# Fine metallic flakes and directional abrasion on brushed aluminium.
+n=512
+grain=noise(n,256,331)
+flakes=np.maximum(grain-.7,0)
+save_material("lacquer",rgb([.91,.91,.91],flakes*.28+(grain-.5)*.045),grain*.011,.17+grain*.08,1,.62)
+streaks=np.roll(grain,1,1)
+for k in range(1,6):
+    streaks=(streaks+np.roll(streaks,2**k,1))*.5
+save_material("alloy",rgb([.44,.46,.48],(streaks-.5)*.56),streaks*.18,.23+grain*.12,.97,.84)

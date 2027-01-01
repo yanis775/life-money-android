@@ -73,17 +73,17 @@ fi
 if command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd* >/dev/null 2>&1; then
   set +e
   mkdir -p "$WORK/render-data"
-  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 110s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
+  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 160s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
   render_status=$?
   set -e
   if grep -Ei "SHADER ERROR|Shader compilation failed|SCRIPT ERROR|Parse Error" "$OUTPUT/visual-test.log"; then
     echo "Erreur de rendu détectée." >&2
     exit 1
   fi
-  if [ "$render_status" -eq 0 ]; then
+  if [ "$render_status" -eq 0 ] && grep -q OPTICS_OK "$OUTPUT/visual-test.log"; then
     echo "GPU_RENDER_SMOKE_OK"
   else
-    echo "Rendu logiciel indisponible sur le runner (code $render_status). Essai matériel requis."
+    tail -50 "$OUTPUT/visual-test.log"; exit 1
   fi
   tail -30 "$OUTPUT/visual-test.log"
 else

@@ -329,6 +329,7 @@ func _physics_process(delta: float) -> void:
 		desired = hit.position + hit.normal*0.45
 	camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
 	camera.look_at(target)
+	town.optics.sync(camera,econ.quality)
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
 		var moving_camera:=turn.length()>0.05 or pace>4.5 or camera_drag>=0
@@ -1027,6 +1028,7 @@ func _build_camera_blur() -> void:
 	var quad:=QuadMesh.new()
 	quad.size=Vector2(2,2)
 	camera_blur.mesh=quad
+	camera_blur.layers=2
 	camera_blur_mat=ShaderMaterial.new()
 	camera_blur_mat.shader=preload("res://shaders/camera_motion.gdshader")
 	camera_blur_mat.render_priority=10
