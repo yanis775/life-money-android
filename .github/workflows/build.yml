@@ -24,6 +24,11 @@ jobs:
           python-version: '3.12'
       - name: Préparer les textures PBR
         run: python -m pip install numpy==2.2.6 Pillow==11.3.0
+      - name: Installer Vulkan logiciel pour le test graphique
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers xvfb xauth
       - name: Conserver la cle de test entre les builds
         uses: actions/cache@v4
         with:
