@@ -7,6 +7,10 @@ uniform float strength : hint_range(0.0, 0.9) = 0.35;
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
 }
+// Reconstruct view distance from reverse-Z for the mobile renderer.
+float linear_depth(float z, mat4 inv) {
+	return 1.0/max(.00001,z*inv[2].w+inv[3].w);
+}
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	float z = texture(depth_tex, uv).r;
@@ -23,11 +27,29 @@ void fragment() {
 	vec2 velocity = clamp((previous_uv - uv) * strength, vec2(-0.027), vec2(0.027));
 	// Avoid excessive smearing at the sky plane.
 	velocity *= smoothstep(0.00001,0.0004,z);
-	vec3 result = texture(screen_tex,uv).rgb * 0.34;
-	for (int i=1;i<=3;i++) {
-		float offset = float(i) / 3.0;
-		result += texture(screen_tex,clamp(uv+velocity*offset,vec2(0.001),vec2(0.999))).rgb * 0.15;
-		result += texture(screen_tex,clamp(uv-velocity*offset*0.5,vec2(0.001),vec2(0.999))).rgb * 0.07;
+	vec3 result=texture(screen_tex,uv).rgb;
+	if (dot(velocity,velocity)>0.00000012) {
+		result*=.42;
+		for(int i=1;i<=2;i++){
+			vec2 delta=velocity*float(i)*.45;
+			result+=texture(screen_tex,clamp(uv+delta,vec2(.001),vec2(.999))).rgb*.145;
+			result+=texture(screen_tex,clamp(uv-delta,vec2(.001),vec2(.999))).rgb*.145;
+		}
 	}
-	ALBEDO = result;
+	// Opposed samples cancel the first-order slope of a flat surface.
+	float dist=-view.z;
+	if(dist>.15 && dist<24.0){
+		vec2 radius=vec2(1.0/VIEWPORT_SIZE.x,1.0/VIEWPORT_SIZE.y)*clamp(VIEWPORT_SIZE.y*.056/dist,2.0,28.0);
+		float contact=0.0;
+		for(int i=0;i<3;i++){
+			vec2 axis=i==0 ? vec2(1.,0.) : (i==1 ? vec2(.5,.866) : vec2(-.5,.866));
+			vec2 offset=axis*radius;
+			float a=dist-linear_depth(texture(depth_tex,uv+offset).r,INV_PROJECTION_MATRIX);
+			float b=dist-linear_depth(texture(depth_tex,uv-offset).r,INV_PROJECTION_MATRIX);
+			float curvature=clamp(a,-.2,.2)+clamp(b,-.2,.2);
+			contact+=smoothstep(.007,.085,curvature)*(1.0-smoothstep(.22,.54,max(abs(a),abs(b))));
+		}
+		result*=1.0-.087*contact*(1.0-smoothstep(14.,24.,dist));
+	}
+	ALBEDO=result;
 }

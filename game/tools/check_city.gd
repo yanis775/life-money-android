@@ -34,6 +34,23 @@ func _run() -> void:
 		push_error("Generated PBR texture maps are not linked")
 		quit(1)
 		return
+	game._set_quality(4)
+	game._close_modal()
+	game.frame_elapsed=0.0
+	game.frame_count=0
+	for i in range(26): game._performance(.04)
+	if game.uhd_view.size!=Vector2i(2560,1440) or Engine.max_fps!=60:
+		push_error("Adaptive resolution failed")
+		quit(1)
+		return
+	game._set_quality(3)
+	game._close_modal()
+	if game.uhd_view.size!=Vector2i(3840,2160) or Engine.max_fps!=60 or game.adaptive:
+		quit(1)
+		return
+	game._set_quality(2)
+	game._close_modal()
+	print("FPS_MODES_OK adaptive and fixed 60 cap")
 	print("CITY_TESTS_OK • carte étendue, PBR, déplacement et caméra indépendants")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()>0 and args[0]=="capture":
@@ -60,13 +77,16 @@ func _run() -> void:
 		print("OPTICS_OK ",reflected.get_size())
 		var output: String=args[1] if args.size()>1 else "user://city-preview.png"
 		game.clock=16.5
-		game.weather=0
+		game.weather=2
 		game.player.position=Vector3(0,.1,17)
 		game.camera.position=Vector3(0,2.7,23.4)
 		game.camera.look_at(Vector3(0,1.4,17))
-		game.town.update_weather(game.clock,0,2,game.player.position)
+		game.town.update_weather(game.clock,2,2,game.player.position)
 		game.town.optics.sync(game.camera,2)
 		game._render_uhd(true)
+		if Engine.max_fps!=60:
+			quit(1)
+			return
 		await process_frame
 		await RenderingServer.frame_post_draw
 		var img: Image=game.uhd_view.get_texture().get_image()

@@ -73,7 +73,7 @@ fi
 if command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd* >/dev/null 2>&1; then
   set +e
   mkdir -p "$WORK/render-data"
-  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 300s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
+  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 300s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --audio-driver Dummy --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
   render_status=$?
   set -e
   if grep -Ei "SHADER ERROR|Shader compilation failed|SCRIPT ERROR|Parse Error" "$OUTPUT/visual-test.log"; then

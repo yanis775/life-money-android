@@ -116,3 +116,10 @@ streaks=np.roll(grain,1,1)
 for k in range(1,6):
     streaks=(streaks+np.roll(streaks,2**k,1))*.5
 save_material("alloy",rgb([.44,.46,.48],(streaks-.5)*.56),streaks*.18,.23+grain*.12,.97,.84)
+
+# Low frequency drainage, wear and grit masks, sampled independently of aggregate.
+n=1024
+drainage=noise(n,9,355)*.52+noise(n,24,342)*.31+noise(n,72,329)*.17
+wear=noise(n,7,371)*.55+noise(n,38,383)*.45
+grit=noise(n,201,391)
+Image.fromarray((np.stack((drainage,wear,grit),axis=-1)*255).astype("uint8"),"RGB").save(OUT/"road_weather.png")

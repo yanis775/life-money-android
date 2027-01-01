@@ -68,6 +68,13 @@ var blur_mat: ShaderMaterial
 var camera_drag := -1
 var uhd_view: SubViewport
 var uhd_screen: TextureRect
+var perf_label: Label
+var adaptive:=false
+var frame_elapsed:=0.0
+var frame_count:=0
+var smooth_windows:=0
+var scale_step:=0
+const SIZES: Array[Vector2i]=[Vector2i(3840,2160),Vector2i(3200,1800),Vector2i(2560,1440),Vector2i(1920,1080),Vector2i(1600,900)]
 var compass: Label
 var minimap: Minimap
 
@@ -350,9 +357,9 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
 		var moving_camera:=turn.length()>0.05 or pace>4.5 or camera_drag>=0
-		camera_blur.visible=econ.quality==2 and mobile_render and moving_camera
+		camera_blur.visible=econ.quality==2 and mobile_render
 		camera_blur_mat.set_shader_parameter("previous_view_projection",old_camera_projection)
-		camera_blur_mat.set_shader_parameter("strength",0.48 if drive_mode else 0.27)
+		camera_blur_mat.set_shader_parameter("strength",(.35 if drive_mode else .18) if moving_camera else 0.0)
 	dust.position = player.position
 	dust.emitting = econ.quality>0 and (drive_mode and pace>7.5 or job_index==0 and job_step>0 and pace>0.8)
 	if blur_rect:
@@ -366,7 +373,34 @@ func _physics_process(delta: float) -> void:
 		if lawn_done.size()==town.lawn_tiles.size():
 			_finish_job()
 
+func _performance(delta:float) -> void:
+	frame_elapsed+=delta
+	frame_count+=1
+	if frame_elapsed<1.0: return
+	var fps:=Engine.get_frames_per_second()
+	var observed:=float(frame_count)/frame_elapsed
+	frame_count=0
+	frame_elapsed=0
+	if is_instance_valid(uhd_view):
+		if adaptive and modal_kind=="":
+			var before:=scale_step
+			if observed<53.0:
+				scale_step=mini(scale_step+1,SIZES.size()-1)
+				smooth_windows=0
+			elif observed>58.0:
+				smooth_windows+=1
+				if smooth_windows>=8:
+					scale_step=maxi(0,scale_step-1)
+					smooth_windows=0
+			else:
+				smooth_windows=0
+			if before!=scale_step: uhd_view.size=SIZES[scale_step]
+		perf_label.text="%d FPS\n%d × %d" % [fps,uhd_view.size.x,uhd_view.size.y]
+	else:
+		perf_label.text="%d FPS" % fps
+
 func _process(delta: float) -> void:
+	_performance(delta)
 	playing_time+=delta
 	for i in range(cooldowns.size()):
 		cooldowns[i]=maxf(0.0,cooldowns[i]-delta)
@@ -686,6 +720,10 @@ func _build_ui() -> void:
 	var phone:=_button(ui,"Téléphone",func(): _open_modal("phone"),true)
 	phone.position=Vector2(1045,18)
 	phone.size=Vector2(211,58)
+	perf_label=_text(ui,"",17,Color(.91,1,.97))
+	perf_label.position=Vector2(902,36)
+	perf_label.add_theme_color_override("font_outline_color",Color(.02,.04,.05,.95))
+	perf_label.add_theme_constant_override("outline_size",5)
 	compass=_text(ui,"N",23)
 	compass.position=Vector2(1209,90)
 	var note:=_panel(ui,Vector2(345,124),Vector2(555,57))
@@ -887,10 +925,11 @@ func _open_modal(kind: String) -> void:
 			if econ.last_day_report!="":
 				_text(modal_list,econ.last_day_report,18)
 		"settings":
-			_title("RÉGLAGES","Les effets avancés demandent plus de puissance et d'énergie.")
+			_title("RÉGLAGES","4K fixe et Fluidité sont actifs pour cette session.")
 			for i in range(3):
-				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution adaptative","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
-			_button(modal_list,"4K • 3840 × 2160 • 30 FPS max • pour cette session"+("  ✓" if is_instance_valid(uhd_view) else ""),_set_quality.bind(3))
+				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution réduite","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
+			_button(modal_list,"4K fixe • 3840 × 2160 • 60 FPS max"+("  ✓" if is_instance_valid(uhd_view) and not adaptive else ""),_set_quality.bind(3))
+			_button(modal_list,"Fluidité • 900p à 4K • cible 60 FPS"+("  ✓" if adaptive else ""),_set_quality.bind(4))
 			_button(modal_list,"Sauvegarder la partie",_save_and_close)
 			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
 
@@ -1116,7 +1155,7 @@ func _render_uhd(enabled: bool) -> void:
 		uhd_screen.texture=uhd_view.get_texture()
 		add_child(uhd_screen)
 		uhd_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		Engine.max_fps=30
+		Engine.max_fps=60
 	else:
 		get_viewport().disable_3d=false
 		camera.reparent(self,false)
@@ -1131,7 +1170,14 @@ func _render_uhd(enabled: bool) -> void:
 func _set_quality(i: int) -> void:
 	econ.quality=mini(i,2)
 	_apply_quality()
-	_render_uhd(i==3)
-	if i==3: Engine.max_fps=30
+	adaptive=i==4
+	scale_step=1 if adaptive else 0
+	frame_elapsed=0.0
+	frame_count=0
+	smooth_windows=0
+	_render_uhd(i>=3)
+	if i>=3:
+		uhd_view.size=SIZES[scale_step]
+		Engine.max_fps=60
 	econ.save_game()
 	_open_modal("settings")

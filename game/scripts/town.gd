@@ -6,6 +6,7 @@ const ROADS := [-96.0,-42.0,0.0,42.0,96.0]
 # Ville originale construite à partir de volumes, de matériaux et d'une graine fixe.
 var pond: MeshInstance3D
 var optics:=preload("res://scripts/optics.gd").new()
+var road_finish:=ShaderMaterial.new()
 var mats: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var sun: DirectionalLight3D
@@ -129,6 +130,11 @@ func _make_materials() -> void:
 	_apply_pbr(mats.grass,"grass",0.56)
 	_apply_pbr(mats.long_grass,"grass",0.8,Color(0.74,0.85,0.64))
 	_apply_pbr(mats.asphalt,"asphalt",0.35)
+	road_finish.shader=preload("res://shaders/road.gdshader")
+	road_finish.set_shader_parameter("diffuse_map",mats.asphalt.albedo_texture)
+	road_finish.set_shader_parameter("bump_map",mats.asphalt.normal_texture)
+	road_finish.set_shader_parameter("surface_map",mats.asphalt.roughness_texture)
+	road_finish.set_shader_parameter("weather_map",load("res://textures/road_weather.png"))
 	_apply_pbr(mats.pavement,"paving",0.6)
 	_apply_pbr(mats.cream,"plaster",0.85,Color(1.0,0.98,0.91))
 	_apply_pbr(mats.brick,"brick",1.20)
@@ -232,10 +238,12 @@ func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=f
 
 func sphere(parent: Node3D,p: Vector3, size: Vector3,mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 18
-	mesh.rings = 10
-	m.mesh = mesh
+	if not sphere_mesh_cache.has("unit"):
+		var mesh:=SphereMesh.new()
+		mesh.radial_segments=18
+		mesh.rings=10
+		sphere_mesh_cache["unit"]=mesh
+	m.mesh=sphere_mesh_cache["unit"]
 	m.material_override = mat
 	m.position = p
 	m.scale = size
@@ -501,8 +509,25 @@ func car_model(col: Color, model: int=0) -> Node3D:
 				var angle:=i*TAU/6
 				var spoke:=box(root,Vector3(x+side*.185,wheel+cos(angle)*wheel*.34,z+sin(angle)*wheel*.34),Vector3(.035,wheel*.53,.045),mats.metal)
 				spoke.rotation.x=angle
-		box(root,Vector3(x*0.66,base_y+0.16,-length*0.506),Vector3(width*0.25,0.13,0.065),mats.lamp)
-		box(root,Vector3(x*0.70,base_y+0.18,length*0.506),Vector3(width*0.23,0.12,0.065),mats.tail)
+		# Smoked lamp housing with a thin running light, projector and side trim.
+		var front:=Vector3(x*.61,belt*.73-.063,-length*.502)
+		box(root,front,Vector3(width*.232,.108,.073),mats.rubber)
+		box(root,front+Vector3(0,.034,-.04),Vector3(width*.213,.017,.017),mats.lamp)
+		for j in range(2):
+			var projector:=cylinder(root,front+Vector3(side*(.045-j*.095),-.012,-.044),.032,.023,mats.lamp)
+			projector.rotation.x=PI*.5
+			projector.visibility_range_end=45
+		box(root,Vector3(x*.784,belt+cabin_h*.43,center_z+.03),Vector3(.044,cabin_h*.89,.076),mats.rubber)
+		box(root,Vector3(x*.98,.244,0),Vector3(.035,.056,length*.49),mats.metal)
+		for z in [-length*.32,length*.32]:
+			var disc:=cylinder(root,Vector3(x+side*.151,wheel,z),wheel*.57,.024,mats.metal)
+			disc.rotation.z=PI*.5
+			disc.visibility_range_end=38
+			var caliper:=box(root,Vector3(x+side*.168,wheel,z+wheel*.42),Vector3(.022,.137,.063),mats.brick)
+			caliper.visibility_range_end=32
+		box(root,Vector3(x*.585,belt*.77-.065,length*.505),Vector3(width*.197,.113,.065),mats.rubber)
+		for y in [-.025,.025]:
+			box(root,Vector3(x*.585,belt*.77-.065+y,length*.505+.034),Vector3(width*.18,.022,.015),mats.tail)
 		box(root,Vector3(x*0.83,0.23,length*0.507),Vector3(0.22,0.13,0.10),mats.metal)
 	box(root,Vector3(0,0.30,-length*0.505),Vector3(width*0.68,0.19,0.09),mats.rubber)
 	for i in range(3):
@@ -602,6 +627,10 @@ func _setup_sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-35,0)
 	sun.shadow_enabled = true
+	sun.shadow_blur=1.35
+	sun.directional_shadow_split_1=.065
+	sun.directional_shadow_split_2=.20
+	sun.directional_shadow_split_3=.49
 	sun.directional_shadow_max_distance = 110.0
 	sun.light_energy = 1.15
 	add_child(sun)
@@ -647,6 +676,8 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	environment.fog_density=.009 if weather==2 else .0027
 	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
 	var wet: bool=weather==2
+	road_finish.set_shader_parameter("wetness",1.0 if wet else 0.0)
+	road_finish.set_shader_parameter("detailed",quality==2)
 	mats.asphalt.roughness=.38 if wet else 1.0
 	mats.asphalt.albedo_color=Color(.73,.76,.78) if wet else Color.WHITE
 	mats.pavement.roughness=.56 if wet else 1.0
@@ -694,8 +725,8 @@ func _build_streets() -> void:
 	var crossing_x: Array[Transform3D]=[]
 	var crossing_z: Array[Transform3D]=[]
 	for road in ROADS:
-		box(self,Vector3(0,0.036,road),Vector3(292,0.072,8.0),mats.asphalt)
-		box(self,Vector3(road,0.039,0),Vector3(8,0.078,292),mats.asphalt)
+		box(self,Vector3(0,0.036,road),Vector3(292,0.072,8.0),road_finish)
+		box(self,Vector3(road,0.039,0),Vector3(8,0.078,292),road_finish)
 		for index in range(-138,139,7):
 			var at_intersection:=false
 			for cross in ROADS:
@@ -799,8 +830,22 @@ func _leaf_particles() -> GPUParticles3D:
 	return gp
 
 func _loft(parent: Node3D,sections: Array,mat: Material) -> void:
+	# Interpolate longitudinal profiles while keeping wheelbase and endpoints fixed.
 	var rings: Array=[]
-	for section in sections:
+	var profiles: Array[Vector4]=[]
+	for i in range(sections.size()-1):
+		var a0: Vector4=sections[maxi(i-1,0)]
+		var a1: Vector4=sections[i]
+		var a2: Vector4=sections[i+1]
+		var a3: Vector4=sections[mini(i+2,sections.size()-1)]
+		for step in range(4):
+			var t:=float(step)*.25
+			var q: Vector4=a1+((a2-a0)*t+(a0*2.0-a1*5.0+a2*4.0-a3)*t*t+(a1*3.0-a0-a2*3.0+a3)*t*t*t)*.5
+			q.x=lerpf(a1.x,a2.x,t)
+			q.w=maxf(q.z+.01,q.w)
+			profiles.append(q)
+	profiles.append(sections.back())
+	for section in profiles:
 		var w: float=section.y
 		var low: float=section.z
 		var top: float=section.w
