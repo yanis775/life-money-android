@@ -254,3 +254,49 @@ func _hill_pos(x: float,z: float,noise: FastNoiseLite) -> Vector3:
 	var border:=clampf((maxf(absf(x),absf(z))-147.0)/90.0,0,1)
 	var y: float=-0.16+border*(8.0+noise.get_noise_2d(x,z)*21.0)
 	return Vector3(x,y,z)
+
+func infill(t)->void:
+	# Leave mission access, pedestrian strips, vehicle bays and roads clear.
+	var excluded:Array[Rect2]=[]
+	for shape in t.find_children("*","CollisionShape3D",true,false):
+		if not shape.shape is BoxShape3D or shape.shape.size.y<1.5:continue
+		var dims:Vector3=shape.shape.size
+		var aabb:AABB=shape.global_transform*AABB(-dims*.5,dims)
+		excluded.append(Rect2(aabb.position.x,aabb.position.z,aabb.size.x,aabb.size.z).grow(1.6))
+	for job in t.jobs:
+		for p in [job.pos,job.get("drop",job.pos)]:
+			excluded.append(Rect2(p.x-5,p.z-5,10,10))
+	for point in t.get_meta("tree_points"): excluded.append(Rect2(point.x-1,point.z-1,2,2))
+	excluded.append(Rect2(55,55,36,36))
+	excluded.append(Rect2(-90,-43,36,36))
+	var added:=0
+	var blocks:=0
+	for side in [-1,1]:
+		for z in [-115,-76,-59,-23,-10,14,30,57,79,111]:
+			var x:float=side*137.0
+			var plot:=Rect2(x-6,z-6,12,12)
+			if not clear_plot(plot,excluded):continue
+			office(t,Vector3(x,0,z),Vector3(10,14+blocks%4*3,10),4+blocks%4)
+			excluded.append(plot.grow(2))
+			blocks+=1
+		for x in [-118,-86,-63,-51,-32,-14,12,29,53,68,85,110]:
+			var z:float=side*138.0
+			var plot:=Rect2(x-4,z-4,8,8)
+			if not clear_plot(plot,excluded):continue
+			t.house(Vector3(x,0,z),PI if side>0 else 0,added%3!=0)
+			excluded.append(plot.grow(1))
+			added+=1
+		for x in [-84,-55,-28,-12,12,28,55,84]:
+			for depth in [52,81]:
+				var z:float=side*depth
+				var plot:=Rect2(x-4,z-4,8,8)
+				if not clear_plot(plot,excluded):continue
+				t.house(Vector3(x,0,z),PI if side>0 else 0,added%2==0)
+				excluded.append(plot.grow(1))
+				added+=1
+	print("INFILL_OK houses ",added," towers ",blocks)
+
+func clear_plot(plot:Rect2,excluded:Array[Rect2])->bool:
+	for r in excluded:
+		if plot.intersects(r):return false
+	return true

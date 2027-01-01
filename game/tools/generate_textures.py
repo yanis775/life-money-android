@@ -123,3 +123,10 @@ drainage=noise(n,9,355)*.52+noise(n,24,342)*.31+noise(n,72,329)*.17
 wear=noise(n,7,371)*.55+noise(n,38,383)*.45
 grit=noise(n,201,391)
 Image.fromarray((np.stack((drainage,wear,grit),axis=-1)*255).astype("uint8"),"RGB").save(OUT/"road_weather.png")
+# Procedural microrelief for individual leaves at medium range.
+n=512
+y,x=np.mgrid[-1:1:512j,-1:1:512j]
+veins=np.exp(-np.abs(y)*92)+.62*np.maximum(0,np.cos((x-.59*np.abs(y)+.07*y*y)*34))**18
+cells=noise(n,110,315)
+leaf=np.stack([np.clip(.42+.33*veins+.2*(cells-.5)+.22*np.abs(y),0,1),np.clip(.54+.24*veins+.16*(cells-.5),0,1),cells],-1)
+Image.fromarray((leaf*255).astype('uint8'),'RGB').save(OUT/'veins.png')

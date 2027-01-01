@@ -71,6 +71,8 @@ var blur_rect: ColorRect
 var blur_mat: ShaderMaterial
 var knees: Array[Node3D]=[]
 var elbows: Array[Node3D]=[]
+var avatar:=preload("res://scripts/lifelike.gd").new()
+var has_avatar:=false
 var gait:=0.0
 var walk_cycle:Array=preload("res://scripts/stride.gd").DATA
 var uhd_view: SubViewport
@@ -125,6 +127,21 @@ func _build_player() -> void:
 	player.add_child(driving_collision)
 	person = Node3D.new()
 	player.add_child(person)
+	has_avatar=avatar.actor(person)
+	if not has_avatar: _fallback_body()
+	camera = Camera3D.new()
+	camera.fov = 68
+	camera.near = 0.15
+	camera.far = 385.0
+	add_child(camera)
+	camera.current = true
+	camera.position = player.position+Vector3(0,5.5,8)
+	camera.look_at(player.position+Vector3(0,1.5,0))
+	_build_camera_blur()
+	dust = town.particles(player.position)
+	dust.local_coords = false
+
+func _fallback_body() -> void:
 	var shirt:=town.fabric_color(Color(0.18,0.30,0.35))
 	var skin := town.material(Color(0.68,0.42,0.29),0.88)
 	var pants:=town.fabric_color(Color(0.19,0.23,0.27))
@@ -180,17 +197,6 @@ func _build_player() -> void:
 		town.sphere(person,Vector3(side*.136,1.688,0),Vector3(.043,.078,.052),skin)
 		town.sphere(person,Vector3(side*.057,1.722,-.132),Vector3(.033,.016,.012),shoes)
 		town.sphere(person,Vector3(side*.058,1.745,-.127),Vector3(.061,.012,.014),shoes)
-	camera = Camera3D.new()
-	camera.fov = 68
-	camera.near = 0.15
-	camera.far = 385.0
-	add_child(camera)
-	camera.current = true
-	camera.position = player.position+Vector3(0,5.5,8)
-	camera.look_at(player.position+Vector3(0,1.5,0))
-	_build_camera_blur()
-	dust = town.particles(player.position)
-	dust.local_coords = false
 
 func _refresh_cars() -> void:
 	for node in parked_cars.values():
@@ -351,6 +357,8 @@ func _physics_process(delta: float) -> void:
 		econ.car_at_slot[econ.car]=false
 		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
 		econ.car_angles[econ.car]=car_visual.rotation.y
+	elif has_avatar:
+		avatar.update(pace,is_instance_valid(parcel))
 	else:
 		var amount:=clampf(pace/4.5,0,1)
 		gait=fposmod(gait+delta*(5.2+pace*1.38),TAU)

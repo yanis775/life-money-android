@@ -1,4 +1,4 @@
-# LIFE MONEY — De 500 € à millionnaire • v2.1 • VILLE & GRAPHISMES (projet source)
+# LIFE MONEY — De 500 € à millionnaire • v2.2 • VILLE & GRAPHISMES (projet source)
 Jeu de simulation original en français, pour téléphone Android en paysage.
 Le projet est construit en GDScript pour Godot 4.4.1. Il ne contient pas de musique, d'assets commerciaux, de publicité, d'achat intégré ni de compte.
 

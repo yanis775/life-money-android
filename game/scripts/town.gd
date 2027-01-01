@@ -18,6 +18,11 @@ var street_light_pool: Array[OmniLight3D] = []
 var box_mesh_cache: Dictionary = {}
 var sphere_mesh_cache: Dictionary = {}
 var foliage_batches: Array[MultiMeshInstance3D] = []
+var soil:=ShaderMaterial.new()
+var locals:Array[PackedScene]=[]
+var population:=0
+var specimens:PackedScene
+var specimens_count:=0
 var leaf_card_mesh: QuadMesh
 var shrub_rng:=RandomNumberGenerator.new()
 var leaves: GPUParticles3D
@@ -41,9 +46,13 @@ var delivery_target := Vector3(-15,0,47)
 func build() -> void:
 	rng.seed = 8275
 	shrub_rng.seed=29382
+	for key in ["avery","riley"]:
+		var path:String="res://people/"+key+".glb"
+		if ResourceLoader.exists(path): locals.append(load(path))
+	if ResourceLoader.exists("res://broadleaf/grass.gltf"): specimens=load("res://broadleaf/grass.gltf")
 	_make_materials()
 	_setup_sky()
-	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),mats.grass,true)
+	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),soil,true)
 	_build_streets()
 	for side in [-1,1]:
 		for z in [-62.0,-29.0,-17.0,16.0,32.0,58.0]:
@@ -88,6 +97,8 @@ func build() -> void:
 		lamp(p)
 	var district:=District.new()
 	district.build(self)
+	district.infill(self)
+	print("STREET_OK residents ",population," tree clusters ",specimens_count)
 	_meadow()
 	_build_light_pool()
 	add_child(optics)
@@ -130,6 +141,9 @@ func _make_materials() -> void:
 	mats.window_glow.emission_enabled=true
 	mats.window_glow.emission=Color(1.0,0.70,0.34)
 	mats.window_glow.emission_energy_multiplier=0.0
+	soil.shader=preload("res://shaders/ground.gdshader")
+	for pair in [["dirt","soil_albedo"],["dirt_n","soil_normal"],["soil_orm","soil_orm"],["lawn","grass_albedo"],["lawn_n","grass_normal"],["grass_orm","grass_orm"],["mask","road_weather"]]:
+		soil.set_shader_parameter(pair[0],load("res://textures/"+pair[1]+".png"))
 	_apply_pbr(mats.grass,"grass",0.56)
 	_apply_pbr(mats.long_grass,"grass",0.8,Color(0.74,0.85,0.64))
 	_apply_pbr(mats.asphalt,"asphalt",0.35)
@@ -380,6 +394,9 @@ func tree(p: Vector3) -> void:
 		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.canopy)
 		crown.rotation_degrees=Vector3(0,angle*180/PI,0)
 	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.canopy)
+	var use_model:bool=specimens!=null and get_meta("tree_points").size()%3==0
+	if use_model:
+		_near_tree(n,height)
 	# Small, irregular leaf cards break up the silhouette in the near field.
 	_ensure_leaves()
 	var mm:=MultiMesh.new()
@@ -396,6 +413,7 @@ func tree(p: Vector3) -> void:
 	var cards:=MultiMeshInstance3D.new()
 	cards.multimesh=mm
 	cards.visibility_range_end=58
+	if use_model: cards.visibility_range_begin=29
 	cards.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(cards)
 	foliage_batches.append(cards)
@@ -685,6 +703,7 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	environment.fog_density=.009 if weather==2 else .0027
 	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
 	var wet: bool=weather==2
+	soil.set_shader_parameter("wet",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("wetness",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("detailed",quality==2)
 	mats.asphalt.roughness=.38 if wet else 1.0
@@ -716,6 +735,17 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 		environment.glow_hdr_threshold=1.15
 
 func resident(pos: Vector3) -> void:
+	if not locals.is_empty():
+		var human:Node3D=locals[population%locals.size()].instantiate()
+		human.position=pos
+		human.rotation.y=-1.96+sin(population*3.1)*.35
+		human.scale=Vector3.ONE*(.97+.052*sin(population*2.35))
+		for surface in human.find_children("*","MeshInstance3D",true,false):
+			surface.visibility_range_end=45
+			surface.lod_bias=.56
+		add_child(human)
+		population+=1
+		return
 	var n:=Node3D.new()
 	n.position=pos
 	add_child(n)
@@ -928,6 +958,7 @@ func _ensure_leaves() -> void:
 		leaf_card_mesh.size=Vector2(.40,.27)
 		var leaf_mat:=ShaderMaterial.new()
 		leaf_mat.shader=preload("res://shaders/leaf.gdshader")
+		leaf_mat.set_shader_parameter("pattern",load("res://textures/veins.png"))
 		leaf_card_mesh.material=leaf_mat
 
 func shrub(parent:Node3D,p:Vector3,size_factor:float) -> void:
@@ -991,3 +1022,24 @@ func _meadow() -> void:
 		clusters+=1
 	sample.free()
 	print("GRASS_INSTANCES_OK ",clusters*72)
+
+func _near_tree(tree_node:Node3D,height:float)->void:
+	var instance:Node3D=specimens.instantiate()
+	tree_node.add_child(instance)
+	var pieces:=instance.find_children("*","MeshInstance3D",true,false)
+	var bounds:=AABB()
+	for part in pieces:
+		var local_box:AABB=(tree_node.global_transform.affine_inverse()*part.global_transform)*part.get_aabb()
+		bounds=local_box if bounds.size==Vector3.ZERO else bounds.merge(local_box)
+	if bounds.size.y<.05:
+		instance.queue_free()
+		return
+	var ratio:=minf(height/bounds.size.y,5.0/maxf(bounds.size.x,bounds.size.z))
+	instance.scale*=ratio
+	instance.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*ratio
+	for part in pieces:
+		part.visibility_range_end=31
+		part.lod_bias=.65
+	for child in tree_node.get_children():
+		if child is MeshInstance3D: child.visibility_range_begin=29
+	specimens_count+=1

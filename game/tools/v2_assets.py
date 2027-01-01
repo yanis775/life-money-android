@@ -7,10 +7,10 @@ import numpy as np
 root=Path(__file__).resolve().parents[1]
 tex=root/'textures'
 def get(url):
-    assert urllib.parse.urlparse(url).hostname in ['api.polyhaven.com','dl.polyhaven.org','raw.githubusercontent.com']
+    assert urllib.parse.urlparse(url).hostname in ['www.innerscene.com','api.polyhaven.com','dl.polyhaven.org','raw.githubusercontent.com']
     for n in range(3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'LifeMoney-Android/2.0 (github.com/yanis775/life-money-android)'}),timeout=26) as f:
+            with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'LifeMoney-Android/2.0 (github.com/yanis775/life-money-android)'}),timeout=55) as f:
                 return f.read(55000000)
         except Exception:
             if n==2:raise
@@ -37,12 +37,11 @@ def panorama():
     clean=b'\n'.join(line for line in header.splitlines() if not line.startswith((b'GAMMA=',b'PRIMARIES=')))
     (tex/'park.hdr').write_bytes(clean+b'\n\n'+body)
     print('HDR_OK',len(data))
-def grass():
-    model='grass_medium_01'
+def grass(model="grass_medium_01"):
     meta=json.loads(get('https://api.polyhaven.com/files/'+model))
     spec=meta['gltf']['1k']['gltf']
     doc=json.loads(get(spec['url']))
-    folder=root/'meadow'
+    folder=root/('meadow' if model=='grass_medium_01' else 'broadleaf')
     folder.mkdir(exist_ok=True)
     for item in doc.get('buffers',[])+doc.get('images',[]):
         name=item['uri']
@@ -54,6 +53,9 @@ def grass():
         dest.write_bytes(get(url))
         item['uri']=dest.name
     (folder/'grass.gltf').write_text(json.dumps(doc))
+    if model!='grass_medium_01':
+        print('TREE_OK',model,len(doc['meshes']),[i['uri'] for i in doc['images']])
+        return
     print('MEADOW_OK',len(doc['meshes']))
 def motion():
     data=get('https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/007/07_01.bvh').decode()
@@ -92,5 +94,33 @@ def attempt(job):
         if callable(job):job()
         else:surface(job)
     except Exception as e:print('ASSET_MISSING',str(job),repr(e),flush=True)
-with ThreadPoolExecutor(4) as pool:
-    list(pool.map(attempt,[motion,panorama,grass,('grass','leafy_grass','2k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))
+def people():
+    import struct
+    directory=root/'people'
+    directory.mkdir(exist_ok=True)
+    for name,slug in [('player','locomotion-collection-jordan-3d-person-animated-911f1584'),('avery','relaxed-stance-3d-person-standing-139755ea'),('riley','riley-3d-person-woman-standing-8d40398f')]:
+        try:
+            data=get('https://www.innerscene.com/api/library/'+slug+'/download')
+            assert data[:4]==b'glTF' and len(data)==struct.unpack_from('<I',data,8)[0],len(data)
+            n=struct.unpack_from('<I',data,12)[0]
+            doc=json.loads(data[20:20+n])
+            assert all('uri' not in b for b in doc['buffers']+doc.get('images',[]))
+            print('PERSON_OK',name,len(data),[a.get('name') for a in doc.get('animations',[])])
+            (directory/(name+'.glb')).write_bytes(data)
+        except Exception as e:print('PERSON_MISSING',name,repr(e))
+def scan_with_fallback(key,choices):
+    for surface_name in choices:
+        try:
+            surface((key,surface_name,'2k'))
+            return
+        except Exception as e:print('Surface retry',surface_name,repr(e))
+    raise RuntimeError(key)
+def tree():
+    for name in ['tree_small_02','shrub_04']:
+        try:
+            grass(name)
+            return
+        except Exception as e: print('Tree retry',name,repr(e))
+    raise RuntimeError('tree')
+with ThreadPoolExecutor(5) as pool:
+    list(pool.map(attempt,[people,tree,lambda:scan_with_fallback('soil',['dirt_floor','dirt_aerial_02']),lambda:scan_with_fallback('roof',['clay_roof_tiles','roof_tiles']),lambda:scan_with_fallback('plaster',['white_rough_plaster','painted_plaster_wall']),motion,panorama,grass,('grass','leafy_grass','2k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))
