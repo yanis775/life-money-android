@@ -30,6 +30,10 @@ func _run() -> void:
 		push_error("Missing human models")
 		quit(1)
 		return
+	if not check_motion(game):
+		push_error("Player motion check failed")
+		quit(1)
+		return
 	print("PROPORTIONS_OK heights and widths checked for residents and player")
 	print("CAST_OK 33 residents and animated player")
 	var left: Vector2=game.joystick.get_global_transform_with_canvas()*(game.joystick.size*.5)
@@ -294,4 +298,25 @@ func check_tasks(game)->bool:
 		if game.job_index!=-1 or game.econ.jobs!=done or game.minimap.zone!="" or game.has_target:return false
 	game.player.position=spawn
 	print("TASKS_OK 33 sites, assembly, pickup loops, drop validation, rewards, map")
+	return true
+
+func check_motion(game)->bool:
+	var rig=game.avatar
+	if rig.surfaces.is_empty():return false
+	var peak:=0.0
+	for speed in [1.45,5.6]:
+		for frame in range(150):
+			rig.update(speed,false,1.0/60.0,1.2)
+			if not rig.joints.is_finite() or not rig.feet.is_finite():return false
+			if frame>60:
+				peak=maxf(peak,rig.feet.z)
+				if rig.joints.z<0 or rig.joints.z>2.95:return false
+				if rig.bank<=0 or rig.gaze<=0:return false
+		if speed<2 and (peak<.08 or peak>.18):return false
+	if peak<.32:return false
+	for frame in range(60):rig.update(2.4,true,1.0/60.0)
+	if rig.load_weight<.99 or absf(rig.arms.x-rig.arms.y)>.01:return false
+	for frame in range(90):rig.update(0,false,1.0/60.0)
+	if absf(rig.bob)>.001 or absf(rig.bank)>.001 or rig.effort>.001:return false
+	print("MOTION_OK walk, run, lean, carrying, idle, peak ankle lift ",peak)
 	return true

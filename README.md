@@ -12,3 +12,5 @@ V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree 
 2.3.0 — Gazon continu sur les surfaces naturelles, scan Leafy Grass en 4K, brins animés avec nervures et mini-carte verte.
 
 2.4.0 — Portée de 48, 64 ou 80 m selon la qualité, brume progressive, marquages sectorisés, fenêtres groupées par bâtiment, réglage automatique de la résolution 3D sur mobile en 45 et 60 FPS.
+
+2.5.0 — Appuis synchronisés avec le déplacement, transitions marche-course, animation du buste et port des cartons. Vitesse maximale de 3,25 m/s à pied avec un colis.

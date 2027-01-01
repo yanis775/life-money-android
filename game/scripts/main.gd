@@ -329,11 +329,11 @@ func _physics_process(delta: float) -> void:
 	movement = movement.limit_length()
 	# Recompute after look input on every tick, including uninterrupted drags.
 	var direction:=Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
-	var walk_speed := 5.6
+	var walk_speed := 3.25 if is_instance_valid(parcel) else 5.6
 	var max_speed: float = float(Vehicles.TOP_SPEED[econ.car]) if drive_mode else walk_speed
 	if drive_mode and econ.fuel<=0:
 		max_speed=0.0
-	var acceleration: float=float(Vehicles.ACCELERATION[econ.car]) if drive_mode else 35.0
+	var acceleration: float=float(Vehicles.ACCELERATION[econ.car]) if drive_mode else 21.0
 	if direction.length()<0.05:
 		acceleration=maxf(acceleration,18.0)
 	# Vector movement limits diagonal speed to the vehicle's actual top speed.
@@ -346,6 +346,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y -= delta*22.0
 	player.move_and_slide()
+	var yaw_before:=person.rotation.y
 	var pace := Vector2(player.velocity.x,player.velocity.z).length()
 	vehicle_speed=pace if drive_mode else 0.0
 	if direction.length()>0.05:
@@ -360,7 +361,13 @@ func _physics_process(delta: float) -> void:
 		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
 		econ.car_angles[econ.car]=car_visual.rotation.y
 	elif has_avatar:
-		avatar.update(pace,is_instance_valid(parcel),delta)
+		var travel:=player.get_position_delta()
+		var actual:=minf(pace,Vector2(travel.x,travel.z).length()/maxf(delta,.001))
+		var turn_rate:=angle_difference(yaw_before,person.rotation.y)/maxf(delta,.001)
+		avatar.update(actual,is_instance_valid(parcel),delta,turn_rate)
+		if is_instance_valid(parcel):
+			parcel.position=Vector3(-avatar.sway,avatar.bob,-avatar.lean*.32)
+			parcel.rotation.z=-avatar.bank*.5
 	else:
 		var amount:=clampf(pace/4.5,0,1)
 		gait=fposmod(gait+delta*(5.2+pace*1.38),TAU)
