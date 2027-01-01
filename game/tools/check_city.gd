@@ -26,6 +26,11 @@ func _run() -> void:
 		push_error("Missing one of the two joysticks")
 		quit(1)
 		return
+	if not game.has_avatar or game.town.population!=33:
+		push_error("Missing human models")
+		quit(1)
+		return
+	print("CAST_OK 33 residents and animated player")
 	var left: Vector2=game.joystick.get_global_transform_with_canvas()*(game.joystick.size*.5)
 	var right: Vector2=game.look_pad.get_global_transform_with_canvas()*(game.look_pad.size*.5)
 	var initial: Vector3=game.player.position

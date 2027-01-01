@@ -358,7 +358,7 @@ func _physics_process(delta: float) -> void:
 		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
 		econ.car_angles[econ.car]=car_visual.rotation.y
 	elif has_avatar:
-		avatar.update(pace,is_instance_valid(parcel))
+		avatar.update(pace,is_instance_valid(parcel),delta)
 	else:
 		var amount:=clampf(pace/4.5,0,1)
 		gait=fposmod(gait+delta*(5.2+pace*1.38),TAU)

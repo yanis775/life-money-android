@@ -21,8 +21,7 @@ var foliage_batches: Array[MultiMeshInstance3D] = []
 var soil:=ShaderMaterial.new()
 var locals:Array[PackedScene]=[]
 var population:=0
-var specimens:PackedScene
-var specimens_count:=0
+
 var leaf_card_mesh: QuadMesh
 var shrub_rng:=RandomNumberGenerator.new()
 var leaves: GPUParticles3D
@@ -49,7 +48,6 @@ func build() -> void:
 	for key in ["avery","riley"]:
 		var path:String="res://people/"+key+".glb"
 		if ResourceLoader.exists(path): locals.append(load(path))
-	if ResourceLoader.exists("res://broadleaf/grass.gltf"): specimens=load("res://broadleaf/grass.gltf")
 	_make_materials()
 	_setup_sky()
 	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),soil,true)
@@ -98,7 +96,7 @@ func build() -> void:
 	var district:=District.new()
 	district.build(self)
 	district.infill(self)
-	print("STREET_OK residents ",population," tree clusters ",specimens_count)
+	print("STREET_OK residents ",population)
 	_meadow()
 	_build_light_pool()
 	add_child(optics)
@@ -394,26 +392,22 @@ func tree(p: Vector3) -> void:
 		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.canopy)
 		crown.rotation_degrees=Vector3(0,angle*180/PI,0)
 	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.canopy)
-	var use_model:bool=specimens!=null and get_meta("tree_points").size()%3==0
-	if use_model:
-		_near_tree(n,height)
 	# Small, irregular leaf cards break up the silhouette in the near field.
 	_ensure_leaves()
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=leaf_card_mesh
-	mm.instance_count=290
+	mm.instance_count=460
 	for i in range(mm.instance_count):
 		var angle:=rng.randf()*TAU
 		var y:=rng.randf_range(-1,1)
 		var radius:=sqrt(maxf(0.0,1.0-y*y))*rng.randf_range(.85,1.18)
-		var pos:=Vector3(cos(angle)*height*.405*radius,height*.853+y*height*.283,sin(angle)*height*.405*radius)
+		var pos:=Vector3(cos(angle)*height*.438*radius,height*.853+y*height*.318,sin(angle)*height*.438*radius)
 		var basis:=Basis.from_euler(Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.52,1.1))
 		mm.set_instance_transform(i,Transform3D(basis,pos))
 	var cards:=MultiMeshInstance3D.new()
 	cards.multimesh=mm
 	cards.visibility_range_end=58
-	if use_model: cards.visibility_range_begin=29
 	cards.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(cards)
 	foliage_batches.append(cards)
@@ -959,6 +953,8 @@ func _ensure_leaves() -> void:
 		var leaf_mat:=ShaderMaterial.new()
 		leaf_mat.shader=preload("res://shaders/leaf.gdshader")
 		leaf_mat.set_shader_parameter("pattern",load("res://textures/veins.png"))
+		leaf_mat.set_shader_parameter("leaf_diff",load("res://textures/leaves_diff.png"))
+		leaf_mat.set_shader_parameter("leaf_normal",load("res://textures/leaves_nor_gl.png"))
 		leaf_card_mesh.material=leaf_mat
 
 func shrub(parent:Node3D,p:Vector3,size_factor:float) -> void:
@@ -1023,23 +1019,3 @@ func _meadow() -> void:
 	sample.free()
 	print("GRASS_INSTANCES_OK ",clusters*72)
 
-func _near_tree(tree_node:Node3D,height:float)->void:
-	var instance:Node3D=specimens.instantiate()
-	tree_node.add_child(instance)
-	var pieces:=instance.find_children("*","MeshInstance3D",true,false)
-	var bounds:=AABB()
-	for part in pieces:
-		var local_box:AABB=(tree_node.global_transform.affine_inverse()*part.global_transform)*part.get_aabb()
-		bounds=local_box if bounds.size==Vector3.ZERO else bounds.merge(local_box)
-	if bounds.size.y<.05:
-		instance.queue_free()
-		return
-	var ratio:=minf(height/bounds.size.y,5.0/maxf(bounds.size.x,bounds.size.z))
-	instance.scale*=ratio
-	instance.position-=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*ratio
-	for part in pieces:
-		part.visibility_range_end=31
-		part.lod_bias=.65
-	for child in tree_node.get_children():
-		if child is MeshInstance3D: child.visibility_range_begin=29
-	specimens_count+=1

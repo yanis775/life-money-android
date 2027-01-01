@@ -116,11 +116,13 @@ def scan_with_fallback(key,choices):
         except Exception as e:print('Surface retry',surface_name,repr(e))
     raise RuntimeError(key)
 def tree():
-    for name in ['tree_small_02','shrub_04']:
-        try:
-            grass(name)
-            return
-        except Exception as e: print('Tree retry',name,repr(e))
-    raise RuntimeError('tree')
+    spec=json.loads(get('https://api.polyhaven.com/files/tree_small_02'))['gltf']['1k']['gltf']
+    doc=json.loads(get(spec['url']))
+    for channel in ['diff','nor_gl']:
+        name=next(i['uri'] for i in doc['images'] if 'leaves_'+channel in i['uri'])
+        url=spec.get('include',{}).get(name,{}).get('url',urllib.parse.urljoin(spec['url'],name))
+        img=Image.open(io.BytesIO(get(url))).convert('RGB')
+        img.save(tex/('leaves_'+channel+'.png'))
+        print('ATLAS_OK',channel,img.size)
 with ThreadPoolExecutor(5) as pool:
     list(pool.map(attempt,[people,tree,lambda:scan_with_fallback('soil',['dirt_floor','dirt_aerial_02']),lambda:scan_with_fallback('roof',['clay_roof_tiles','roof_tiles']),lambda:scan_with_fallback('plaster',['white_rough_plaster','painted_plaster_wall']),motion,panorama,grass,('grass','leafy_grass','2k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))

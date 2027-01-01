@@ -54,6 +54,8 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
 python3 "$PROJECT/tools/generate_textures.py" | tee "$OUTPUT/materials.log"
 python3 "$PROJECT/tools/v2_assets.py" | tee -a "$OUTPUT/materials.log"
+test "$(grep -c ATLAS_OK "$OUTPUT/materials.log")" -eq 2
+test "$(grep -c PERSON_OK "$OUTPUT/materials.log")" -eq 3
 grep -q MOCAP_OK "$OUTPUT/materials.log"
 grep -q HDR_OK "$OUTPUT/materials.log"
 grep -q MEADOW_OK "$OUTPUT/materials.log"
@@ -68,6 +70,7 @@ XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script
 grep -q "FLEET_TESTS_OK" "$OUTPUT/fleet-test.log"
 mkdir -p "$WORK/smoke-data"
 XDG_DATA_HOME="$WORK/smoke-data" timeout 60s "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_city.gd 2>&1 | tee "$OUTPUT/city-test.log"
+grep -q "CAST_OK" "$OUTPUT/city-test.log"
 grep -q "VERTICAL_OK" "$OUTPUT/city-test.log"
 grep -q "STEERING_OK" "$OUTPUT/city-test.log"
 grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
