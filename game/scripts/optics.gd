@@ -21,7 +21,7 @@ func setup(t) -> void:
 	add_child(mirror)
 	lens=Camera3D.new()
 	lens.cull_mask=1
-	lens.far=145.0
+	lens.far=55.0
 	mirror.add_child(lens)
 	lens.current=true
 	water.set_shader_parameter("planar",mirror.get_texture())

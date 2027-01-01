@@ -78,12 +78,14 @@ var walk_cycle:Array=preload("res://scripts/stride.gd").DATA
 var uhd_view: SubViewport
 var uhd_screen: TextureRect
 var perf_label: Label
+var render_scale:=.8
+const MAX_SCALE:Array[float]=[.60,.70,.82]
 var adaptive:=false
 var frame_elapsed:=0.0
 var frame_count:=0
 var smooth_windows:=0
 var scale_step:=0
-const SIZES: Array[Vector2i]=[Vector2i(3840,2160),Vector2i(3200,1800),Vector2i(2560,1440),Vector2i(1920,1080),Vector2i(1600,900)]
+const SIZES: Array[Vector2i]=[Vector2i(3840,2160),Vector2i(3200,1800),Vector2i(2560,1440),Vector2i(1920,1080),Vector2i(1600,900),Vector2i(1280,720)]
 var compass: Label
 var minimap: Minimap
 
@@ -132,7 +134,7 @@ func _build_player() -> void:
 	camera = Camera3D.new()
 	camera.fov = 68
 	camera.near = 0.15
-	camera.far = 385.0
+	camera.far = Town.VIEW_DISTANCE[econ.quality]
 	add_child(camera)
 	camera.current = true
 	camera.position = player.position+Vector3(0,5.5,8)
@@ -399,7 +401,7 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
 		var moving_camera:=turn.length()>0.05 or pace>4.5
-		camera_blur.visible=econ.quality==2 and mobile_render
+		camera_blur.visible=econ.quality==2 and mobile_render and moving_camera and render_scale>=.75 and not adaptive
 		camera_blur_mat.set_shader_parameter("previous_view_projection",old_camera_projection)
 		camera_blur_mat.set_shader_parameter("strength",(.35 if drive_mode else .18) if moving_camera else 0.0)
 	dust.position = player.position
@@ -439,7 +441,25 @@ func _performance(delta:float) -> void:
 			if before!=scale_step: uhd_view.size=SIZES[scale_step]
 		perf_label.text="%d FPS\n%d × %d" % [fps,uhd_view.size.x,uhd_view.size.y]
 	else:
+		if modal_kind=="" and econ.quality>0 and RenderingServer.get_current_rendering_method()!="gl_compatibility":
+			_adjust_scale(observed)
 		perf_label.text="%d FPS" % fps
+
+func _adjust_scale(observed:float) -> void:
+	var target:=float(Engine.max_fps)
+	var previous:=render_scale
+	if observed<target*.89:
+		render_scale=maxf(.50,render_scale-.08)
+		smooth_windows=0
+	elif observed>=target*.97:
+		smooth_windows+=1
+		if smooth_windows>=10:
+			render_scale=minf(MAX_SCALE[econ.quality],render_scale+.04)
+			smooth_windows=0
+	else:
+		smooth_windows=0
+	if not is_equal_approx(previous,render_scale):
+		get_viewport().scaling_3d_scale=render_scale
 
 func _process(delta: float) -> void:
 	_performance(delta)
@@ -1056,9 +1076,9 @@ func _open_modal(kind: String) -> void:
 		"settings":
 			_title("RÉGLAGES","4K fixe et Fluidité sont actifs pour cette session.")
 			for i in range(3):
-				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution réduite","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
+				_button(modal_list,["Économie • 30 FPS • 48 m","Équilibré • 45 FPS • 64 m • résolution auto","Ultra • 60 FPS • 80 m • résolution auto"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
 			_button(modal_list,"4K fixe • 3840 × 2160 • 60 FPS max"+("  ✓" if is_instance_valid(uhd_view) and not adaptive else ""),_set_quality.bind(3))
-			_button(modal_list,"Fluidité • 900p à 4K • cible 60 FPS"+("  ✓" if adaptive else ""),_set_quality.bind(4))
+			_button(modal_list,"Fluidité • 720p à 4K • cible 60 FPS"+("  ✓" if adaptive else ""),_set_quality.bind(4))
 			_button(modal_list,"Sauvegarder la partie",_save_and_close)
 			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
 
@@ -1199,12 +1219,14 @@ func _sleep() -> void:
 	_note(econ.last_day_report,7)
 
 func _apply_quality() -> void:
+	camera.far=Town.VIEW_DISTANCE[econ.quality]
+	render_scale=MAX_SCALE[econ.quality]
 	Engine.max_fps=[30,45,60][econ.quality]
 	town.update_weather(clock,weather,econ.quality,player.position)
 	var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
 	if mobile_render:
-		get_viewport().scaling_3d_scale=[0.65,0.84,1.0][econ.quality]
-		get_viewport().msaa_3d=Viewport.MSAA_DISABLED if econ.quality==0 else Viewport.MSAA_2X if econ.quality==1 else Viewport.MSAA_4X
+		get_viewport().scaling_3d_scale=render_scale
+		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		get_viewport().screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if econ.quality>0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	else:
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
@@ -1312,7 +1334,7 @@ func _set_quality(i: int) -> void:
 	econ.quality=mini(i,2)
 	_apply_quality()
 	adaptive=i==4
-	scale_step=1 if adaptive else 0
+	scale_step=3 if adaptive else 0
 	frame_elapsed=0.0
 	frame_count=0
 	smooth_windows=0

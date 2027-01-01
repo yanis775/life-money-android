@@ -17,6 +17,11 @@ var street_light_positions: Array[Vector3] = []
 var street_light_pool: Array[OmniLight3D] = []
 var box_mesh_cache: Dictionary = {}
 var sphere_mesh_cache: Dictionary = {}
+const VIEW_DISTANCE: Array[float]=[48.0,64.0,80.0]
+var last_foliage_quality:=-1
+var road_cells:=0
+var window_batches:=0
+var window_groups: Dictionary={}
 var foliage_batches: Array[MultiMeshInstance3D] = []
 var turf:=ShaderMaterial.new()
 var locals:Array[PackedScene]=[]
@@ -245,7 +250,9 @@ func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=f
 	v.mesh=box_mesh_cache[dims]
 	v.material_override = mat
 	if not solid and dims.length()<2.5:
-		v.visibility_range_end=110.0
+		v.visibility_range_end=26.0 if dims.length()<.8 else 46.0
+		v.visibility_range_end_margin=1.5
+		if dims.length()<.8: v.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	v.position = Vector3.ZERO if solid else p
 	root.add_child(v)
 	if p.y+dims.y*.5<.21: v.layers=2
@@ -300,19 +307,18 @@ func house(p: Vector3,rot: float,tall: bool) -> void:
 			window(n,Vector3(x,3.94,3.04),1.25,1.15)
 			window(n,Vector3(x,3.94,-3.04),1.25,1.15)
 	for side in [-1,1]:
-		var sidewall:=Node3D.new()
-		sidewall.rotation.y=side*PI/2
-		n.add_child(sidewall)
-		window(sidewall,Vector3(-1.35,1.65,3.34),1.16,1.20)
-		window(sidewall,Vector3(1.35,1.65,3.34),1.16,1.20)
+		var wall:=Transform3D(Basis(Vector3.UP,side*PI/2),Vector3.ZERO)
+		window(n,Vector3(-1.35,1.65,3.34),1.16,1.20,wall)
+		window(n,Vector3(1.35,1.65,3.34),1.16,1.20,wall)
 		if tall:
-			window(sidewall,Vector3(0,3.94,3.34),1.3,1.13)
+			window(n,Vector3(0,3.94,3.34),1.3,1.13,wall)
 		var roof := box(n,Vector3(side*1.76,height+0.65,0),Vector3(3.9,0.22,6.6),mats.roof)
 		roof.rotation.z=-side*0.34
 		var gutter:=cylinder(n,Vector3(side*3.59,height+0.045,0),0.065,6.7,mats.metal)
 		gutter.rotation.x=PI/2
 		var pipe:=cylinder(n,Vector3(side*3.50,height/2,-2.62),0.055,height,mats.metal)
-		pipe.visibility_range_end=115
+		pipe.visibility_range_end=36
+	_finish_windows(n)
 	_gable(n,height,facade)
 	box(n,Vector3(1.9,height+1.0,-1.7),Vector3(0.65,1.25,0.65),mats.brick)
 	box(n,Vector3(1.9,height+1.68,-1.7),Vector3(.75,.11,.75),mats.concrete)
@@ -344,13 +350,26 @@ func _gable(parent: Node3D,h: float,mat: Material) -> void:
 	mesh.material_override=mat
 	parent.add_child(mesh)
 
-func window(n: Node3D,p: Vector3,w: float,h: float) -> void:
+func window(n:Node3D,p:Vector3,w:float,h:float,local:Transform3D=Transform3D.IDENTITY) -> void:
 	var side:=signf(p.z)
-	box(n,p,Vector3(w+0.16,h+0.16,0.12),mats.frame)
-	box(n,p+Vector3(0,0,0.082*side),Vector3(w,h,0.08),mats.glazing if rng.randf()>0.18 else mats.window_glow)
-	box(n,p+Vector3(0,0,0.146*side),Vector3(0.065,h,0.06),mats.frame)
-	box(n,p+Vector3(0,-h/2-0.09,0.18*side),Vector3(w+.24,.10,.26),mats.concrete)
-	box(n,p+Vector3(0,0.03,0.148*side),Vector3(w,.052,.045),mats.frame)
+	var pane:Material=mats.glazing if rng.randf()>.18 else mats.window_glow
+	for piece in [[mats.frame,p,Vector3(w+.16,h+.16,.12)],
+			[pane,p+Vector3(0,0,.082*side),Vector3(w,h,.08)],
+			[mats.frame,p+Vector3(0,0,.146*side),Vector3(.065,h,.06)],
+			[mats.concrete,p+Vector3(0,-h/2-.09,.18*side),Vector3(w+.24,.10,.26)],
+			[mats.frame,p+Vector3(0,.03,.148*side),Vector3(w,.052,.045)]]:
+		var mat:Material=piece[0]
+		if not window_groups.has(mat):
+			var items:Array[Transform3D]=[]
+			window_groups[mat]=items
+		window_groups[mat].append(local*Transform3D(Basis.from_scale(piece[2]),piece[1]))
+
+func _finish_windows(n:Node3D) -> void:
+	for mat in window_groups:
+		var group:=multibox(n,Vector3.ONE,mat,window_groups[mat],62.0)
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		window_batches+=1
+	window_groups.clear()
 
 func commercial(p: Vector3,rot: float,title: String,mat: Material) -> void:
 	var n := Node3D.new()
@@ -362,6 +381,7 @@ func commercial(p: Vector3,rot: float,title: String,mat: Material) -> void:
 	box(n,Vector3(0,1.05,3.05),Vector3(2.2,2.1,0.15),mats.glass)
 	for s in [-1,1]:
 		window(n,Vector3(s*2.8,1.45,3.05),1.8,1.5)
+	_finish_windows(n)
 	var sign := Label3D.new()
 	sign.text = title
 	sign.font_size = 70
@@ -407,7 +427,7 @@ func tree(p: Vector3) -> void:
 		mm.set_instance_transform(i,Transform3D(basis,pos))
 	var cards:=MultiMeshInstance3D.new()
 	cards.multimesh=mm
-	cards.visibility_range_end=58
+	cards.visibility_range_end=32
 	cards.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(cards)
 	foliage_batches.append(cards)
@@ -691,10 +711,16 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	sun.light_color=Color(1.0,.94,.85).lerp(Color(1.0,.64,.34),sunset*.70)
 	sun.light_energy=1.65*daylight*(.53 if weather==2 else 1.0)
 	sun.shadow_enabled=quality>0 and daylight>0.1
-	sun.directional_shadow_max_distance=[45.0,82.0,125.0][quality]
+	sun.directional_shadow_max_distance=[16.0,24.0,34.0][quality]
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1=.32
 	environment.ambient_light_energy=.16+daylight*.58
 	environment.ambient_light_color=Color(.44,.55,.78).lerp(Color(.75,.83,.97),daylight)
-	environment.fog_density=.009 if weather==2 else .0027
+	environment.fog_mode=Environment.FOG_MODE_DEPTH
+	environment.fog_density=1.0
+	environment.fog_depth_begin=VIEW_DISTANCE[quality]*(.30 if weather==2 else .57)
+	environment.fog_depth_end=VIEW_DISTANCE[quality]-.5
+	environment.fog_depth_curve=1.55
 	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
 	var wet: bool=weather==2
 	turf.set_shader_parameter("wet",1.0 if wet else 0.0)
@@ -704,8 +730,12 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	mats.asphalt.albedo_color=Color(.73,.76,.78) if wet else Color.WHITE
 	mats.pavement.roughness=.56 if wet else 1.0
 	# Terrain remains visible; high-frequency grass and leaf cards scale down on low quality.
-	for batch in foliage_batches:
-		batch.visible=quality>0
+	if quality!=last_foliage_quality:
+		last_foliage_quality=quality
+		for batch in foliage_batches:
+			batch.visible=quality>0
+			batch.visibility_range_end=20.0 if quality==1 else 30.0
+			batch.visibility_range_end_margin=1.5
 	rain.position=position_player+Vector3(0,10,0)
 	var rain_amount:=1000 if quality==2 else 500
 	if rain.amount!=rain_amount:
@@ -718,7 +748,7 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	sky_mat.set_shader_parameter("daylight",daylight)
 	sky_mat.set_shader_parameter("sun_direction",direction)
 	sky_mat.set_shader_parameter("cloudiness",[.20,.53,.92][weather])
-	sky_mat.set_shader_parameter("cloud_quality",[0.0,.45,1.0][quality])
+	sky_mat.set_shader_parameter("cloud_quality",[0.0,.24,.68][quality])
 	sky_mat.set_shader_parameter("cloud_offset",cloud_clock)
 	_update_street_lighting(position_player,daylight,quality)
 	optics.lighting(self,quality,wet,clampf(1.0-daylight*1.65,0,1))
@@ -793,10 +823,25 @@ func _build_streets() -> void:
 				for stripe in range(-3,4):
 					crossing_x.append(Transform3D(Basis.IDENTITY,Vector3(road+side*5.0,0.095,cross+stripe*0.9)))
 					crossing_z.append(Transform3D(Basis.IDENTITY,Vector3(cross+stripe*0.9,0.095,road+side*5.0)))
-	multibox(self,Vector3(2.8,0.018,0.13),mats.marking,stripes_x)
-	multibox(self,Vector3(0.13,0.018,2.8),mats.marking,stripes_z)
-	multibox(self,Vector3(1.8,0.018,0.48),mats.marking,crossing_x)
-	multibox(self,Vector3(0.48,0.018,1.8),mats.marking,crossing_z)
+	_road_batches(Vector3(2.8,0.018,0.13),mats.marking,stripes_x)
+	_road_batches(Vector3(0.13,0.018,2.8),mats.marking,stripes_z)
+	_road_batches(Vector3(1.8,0.018,0.48),mats.marking,crossing_x)
+	_road_batches(Vector3(0.48,0.018,1.8),mats.marking,crossing_z)
+
+# Keep bounds local. An intersection outside the view no longer submits all its decals.
+func _road_batches(dims:Vector3,mat:Material,items:Array[Transform3D],reach:float=65.0) -> void:
+	var cells:Dictionary={}
+	for item in items:
+		var cell:=Vector2i(roundi(item.origin.x/48.0),roundi(item.origin.z/48.0))
+		if not cells.has(cell):
+			var bucket:Array[Transform3D]=[]
+			cells[cell]=bucket
+		cells[cell].append(item)
+	for cell in cells:
+		var group:=multibox(self,dims,mat,cells[cell],reach+32.0)
+		group.layers=2
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		road_cells+=1
 
 func multibox(parent: Node3D,dims: Vector3,mat: Material,transforms: Array[Transform3D],max_distance: float=0.0) -> MultiMeshInstance3D:
 	var mesh:=BoxMesh.new()
@@ -948,8 +993,8 @@ func _road_details() -> void:
 						var u:=along+float(k)*.085
 						grates.append(Transform3D(Basis.IDENTITY,Vector3(u,.078,edge)))
 						grates.append(Transform3D(Basis(Vector3.UP,PI/2),Vector3(edge,.078,u)))
-	multibox(self,Vector3(.105,.026,.105),mats.marking,studs,80).layers=2
-	multibox(self,Vector3(.052,.009,.38),mats.rubber,grates,60).layers=2
+	_road_batches(Vector3(.105,.026,.105),mats.marking,studs,25)
+	_road_batches(Vector3(.052,.009,.38),mats.rubber,grates,22)
 
 func _ensure_leaves() -> void:
 	if not is_instance_valid(leaf_card_mesh):
@@ -975,7 +1020,7 @@ func shrub(parent:Node3D,p:Vector3,size_factor:float) -> void:
 	for i in range(3):
 		var center:=Vector3(float(i-1)*.34,shrub_rng.randf_range(.17,.24),0)
 		var bush:=sphere(root,center,Vector3(.57,.48,.51),mats.canopy)
-		bush.visibility_range_end=90
+		bush.visibility_range_end=43
 		for j in range(32):
 			var angle:=shrub_rng.randf()*TAU
 			var y:=shrub_rng.randf_range(-.46,1.0)

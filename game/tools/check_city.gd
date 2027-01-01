@@ -114,12 +114,48 @@ func _run() -> void:
 		push_error("Generated PBR texture maps are not linked")
 		quit(1)
 		return
+	var cam:Camera3D=game.camera
+	var original_view:=cam.global_transform
+	for mode in range(3):
+		game._set_quality(mode)
+		game._close_modal()
+		if cam.far!=[48,64,80][mode] or game.town.environment.fog_depth_end>=cam.far:
+			push_error("Distance profile failed")
+			quit(1)
+			return
+		var forward:Vector3=-cam.global_basis.z
+		var front:=cam.global_position+forward*8
+		var rear:=cam.global_position-forward*8
+		if not cam.is_position_in_frustum(front) or cam.is_position_in_frustum(rear) or cam.is_position_in_frustum(cam.global_position+forward*(cam.far+2)):
+			push_error("Frustum limits failed")
+			quit(1)
+			return
+		cam.rotate_object_local(Vector3.UP,PI)
+		if not cam.is_position_in_frustum(rear) or cam.is_position_in_frustum(front):
+			push_error("Immediate turnaround failed")
+			quit(1)
+			return
+		cam.global_transform=original_view
+		if mode>0:
+			var start_scale:float=game.render_scale
+			for i in range(8): game._adjust_scale(20.0)
+			if game.render_scale!=.5:
+				quit(1)
+				return
+			for i in range(100): game._adjust_scale(60.0)
+			if not is_equal_approx(game.render_scale,start_scale):
+				quit(1)
+				return
+	if game.town.road_cells<20 or game.town.window_batches<50:
+		quit(1)
+		return
+	print("VIEW_OK turnaround, adaptive scale, road cells ",game.town.road_cells," window batches ",game.town.window_batches)
 	game._set_quality(4)
 	game._close_modal()
 	game.frame_elapsed=0.0
 	game.frame_count=0
 	for i in range(26): game._performance(.04)
-	if game.uhd_view.size!=Vector2i(2560,1440) or Engine.max_fps!=60:
+	if game.uhd_view.size!=Vector2i(1600,900) or Engine.max_fps!=60:
 		push_error("Adaptive resolution failed")
 		quit(1)
 		return

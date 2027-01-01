@@ -77,6 +77,7 @@ grep -q "STEERING_OK" "$OUTPUT/city-test.log"
 grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
 grep -q "TASKS_OK" "$OUTPUT/city-test.log"
 grep -q "TURF_OK" "$OUTPUT/city-test.log"
+grep -q "VIEW_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then
   echo "Erreur détectée au démarrage du jeu." >&2
