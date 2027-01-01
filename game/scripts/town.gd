@@ -142,6 +142,12 @@ func _make_materials() -> void:
 	mats["tail"]=material(Color(.72,.018,.009),.22)
 	mats.tail.emission_enabled=true
 	mats.tail.emission=Color(1.0,.025,.006)
+	var canopy:=ShaderMaterial.new()
+	canopy.shader=preload("res://shaders/canopy.gdshader")
+	mats["canopy"]=canopy
+	var glazing:=ShaderMaterial.new()
+	glazing.shader=preload("res://shaders/residential.gdshader")
+	mats["glazing"]=glazing
 	mats.glass.roughness=0.105
 	mats.glass.metallic=0.62
 	mats.glass.albedo_color=Color(0.23,0.32,0.38)
@@ -319,7 +325,7 @@ func _gable(parent: Node3D,h: float,mat: Material) -> void:
 func window(n: Node3D,p: Vector3,w: float,h: float) -> void:
 	var side:=signf(p.z)
 	box(n,p,Vector3(w+0.16,h+0.16,0.12),mats.frame)
-	box(n,p+Vector3(0,0,0.082*side),Vector3(w,h,0.08),mats.glass if rng.randf()>0.18 else mats.window_glow)
+	box(n,p+Vector3(0,0,0.082*side),Vector3(w,h,0.08),mats.glazing if rng.randf()>0.18 else mats.window_glow)
 	box(n,p+Vector3(0,0,0.146*side),Vector3(0.065,h,0.06),mats.frame)
 	box(n,p+Vector3(0,-h/2-0.09,0.18*side),Vector3(w+.24,.10,.26),mats.concrete)
 	box(n,p+Vector3(0,0.03,0.148*side),Vector3(w,.052,.045),mats.frame)
@@ -353,9 +359,9 @@ func tree(p: Vector3) -> void:
 		var angle:=float(i)*TAU/4+rng.randf_range(-.25,.25)
 		var end:=Vector3(cos(angle)*height*.20,height*.77,sin(angle)*height*.20)
 		_branch(n,Vector3(0,height*.44,0),end,.08,.026,mats.bark)
-		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.leaf if i%2==0 else mats.leaf2)
+		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.canopy)
 		crown.rotation_degrees=Vector3(0,angle*180/PI,0)
-	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.leaf2)
+	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.canopy)
 	# Small, irregular leaf cards break up the silhouette in the near field.
 	if not is_instance_valid(leaf_card_mesh):
 		leaf_card_mesh=QuadMesh.new()

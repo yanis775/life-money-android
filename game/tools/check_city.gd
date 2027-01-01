@@ -59,8 +59,42 @@ func _run() -> void:
 			return
 		print("OPTICS_OK ",reflected.get_size())
 		var output: String=args[1] if args.size()>1 else "user://city-preview.png"
-		var img:=root.get_texture().get_image()
+		game.clock=16.5
+		game.weather=0
+		game.player.position=Vector3(0,.1,17)
+		game.camera.position=Vector3(0,2.7,23.4)
+		game.camera.look_at(Vector3(0,1.4,17))
+		game.town.update_weather(game.clock,0,2,game.player.position)
+		game.town.optics.sync(game.camera,2)
+		game._render_uhd(true)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var img: Image=game.uhd_view.get_texture().get_image()
+		if img==null or img.get_size()!=Vector2i(3840,2160) or game.uhd_view.get_camera_3d()!=game.camera:
+			quit(1)
+			return
+		var thumb:=img.duplicate() as Image
+		thumb.resize(32,18,Image.INTERPOLATE_BILINEAR)
+		var darkest:=1.0
+		var brightest:=0.0
+		for x in range(32):
+			for y in range(18):
+				var value:=thumb.get_pixel(x,y).get_luminance()
+				darkest=minf(darkest,value)
+				brightest=maxf(brightest,value)
+		if brightest-darkest<.12:
+			push_error("Blank UHD frame")
+			quit(1)
+			return
+		game._render_uhd(false)
+		await process_frame
+		if root.get_camera_3d()!=game.camera or root.disable_3d:
+			quit(1)
+			return
+		print("UHD_OK ",img.get_size()," range ",darkest," to ",brightest)
 		if img!=null and not img.is_empty():
-			img.save_png(output)
+			if img.save_png(output)!=OK:
+				quit(1)
+				return
 			print("CITY_CAPTURE_OK ",output)
 	quit(0)

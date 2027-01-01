@@ -66,6 +66,8 @@ var modal_list: VBoxContainer
 var blur_rect: ColorRect
 var blur_mat: ShaderMaterial
 var camera_drag := -1
+var uhd_view: SubViewport
+var uhd_screen: TextureRect
 var compass: Label
 var minimap: Minimap
 
@@ -132,6 +134,21 @@ func _build_player() -> void:
 		town.capsule_part(arm,Vector3(0,-.37,0),.067,.28,Vector3.ONE,skin)
 		town.sphere(arm,Vector3(0,-.53,0),Vector3(.13,.16,.12),skin)
 		limbs.append(arm)
+	# Quilted daypack, shoulder straps, rubber soles and facial landmarks.
+	var canvas:=town.fabric_color(Color(.29,.215,.145))
+	var trim:=town.fabric_color(Color(.105,.092,.08))
+	town.capsule_part(person,Vector3(0,1.235,.163),.163,.438,Vector3(1,.99,.54),canvas)
+	town.capsule_part(person,Vector3(0,1.165,.227),.125,.228,Vector3(.98,1,.41),trim)
+	town.box(person,Vector3(0,1.248,.269),Vector3(.185,.008,.007),town.mats.metal)
+	town.box(person,Vector3(.071,1.231,.275),Vector3(.012,.036,.009),town.mats.metal)
+	for side in [-1,1]:
+		var strap:=town.capsule_part(person,Vector3(side*.145,1.373,0),.026,.34,Vector3(1,.99,.78),trim)
+		strap.rotation.x=PI*.5
+		town.sphere(person,Vector3(side*.136,1.688,0),Vector3(.043,.078,.052),skin)
+		town.sphere(person,Vector3(side*.057,1.722,-.132),Vector3(.033,.016,.012),shoes)
+		town.sphere(person,Vector3(side*.058,1.745,-.127),Vector3(.061,.012,.014),shoes)
+	for leg_node in [limbs[0],limbs[1]]:
+		town.sphere(leg_node,Vector3(0,-.839,-.055),Vector3(.218,.059,.327),town.mats.rubber)
 	camera = Camera3D.new()
 	camera.fov = 68
 	camera.near = 0.15
@@ -872,7 +889,8 @@ func _open_modal(kind: String) -> void:
 		"settings":
 			_title("RÉGLAGES","Les effets avancés demandent plus de puissance et d'énergie.")
 			for i in range(3):
-				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution adaptative","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i else ""),_set_quality.bind(i))
+				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution adaptative","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
+			_button(modal_list,"4K • 3840 × 2160 • 30 FPS max • pour cette session"+("  ✓" if is_instance_valid(uhd_view) else ""),_set_quality.bind(3))
 			_button(modal_list,"Sauvegarder la partie",_save_and_close)
 			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
 
@@ -1076,8 +1094,44 @@ func _save_and_close() -> void:
 	_note("Progression sauvegardée.")
 	_close_modal()
 
+func _render_uhd(enabled: bool) -> void:
+	if enabled==is_instance_valid(uhd_view):
+		return
+	if enabled:
+		uhd_view=SubViewport.new()
+		uhd_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		uhd_view.size=Vector2i(3840,2160)
+		uhd_view.world_3d=get_world_3d()
+		uhd_view.scaling_3d_scale=1.0
+		uhd_view.msaa_3d=Viewport.MSAA_DISABLED
+		uhd_view.handle_input_locally=false
+		add_child(uhd_view)
+		camera.reparent(uhd_view,false)
+		camera.current=true
+		get_viewport().disable_3d=true
+		uhd_screen=TextureRect.new()
+		uhd_screen.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		uhd_screen.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		uhd_screen.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		uhd_screen.texture=uhd_view.get_texture()
+		add_child(uhd_screen)
+		uhd_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		Engine.max_fps=30
+	else:
+		get_viewport().disable_3d=false
+		camera.reparent(self,false)
+		camera.current=true
+		uhd_screen.texture=null
+		uhd_screen.queue_free()
+		uhd_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		uhd_view.queue_free()
+		uhd_view=null
+		Engine.max_fps=[30,45,60][econ.quality]
+
 func _set_quality(i: int) -> void:
-	econ.quality=i
+	econ.quality=mini(i,2)
 	_apply_quality()
+	_render_uhd(i==3)
+	if i==3: Engine.max_fps=30
 	econ.save_game()
 	_open_modal("settings")

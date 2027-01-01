@@ -32,6 +32,7 @@ def build(name,n,seed):
     yy,xx=np.mgrid[0:n,0:n].astype(np.float32)/n
     coarse=fbm(n,seed); grain=noise(n,256,seed+20); fine=noise(n,128,seed+11)
     if name=="asphalt":
+        grain=.52*grain+.48*noise(n,1024,seed+60)
         pebbles=np.maximum(0,(grain-.68)*3.1)
         crack_noise=noise(n,17,seed+30)
         cracks=np.exp(-np.abs(crack_noise-.51)*155)*(noise(n,8,seed+35)>.58)
@@ -42,6 +43,7 @@ def build(name,n,seed):
         row=np.floor(yy*8)
         sy=(yy*8)%1; sx=(xx*4+(row%2)*.5)%1
         edge=np.minimum(np.minimum(sx,1-sx),np.minimum(sy,1-sy)*.8)
+        edge+=(noise(n,80,seed+40)-.5)*.021+(grain-.5)*.035
         mortar=np.clip((.055-edge)/.023,0,1)
         rng=np.random.default_rng(seed+7); tint=rng.random((8,4))
         variation=tint[row.astype(int)%8,np.floor(xx*4+(row%2)*.5).astype(int)%4]
@@ -103,7 +105,7 @@ def build(name,n,seed):
         rough=.88+.07*grain;ao=.92+.05*grain
     save_material(name,a,h,rough,ao,normal=2.0 if name in ("brick","roof","bark") else 1.45)
 for i,name in enumerate(["asphalt","brick","plaster","concrete","paving","roof","wood","grass","bark","fabric"]):
-    build(name,1024 if name in ("asphalt","brick","grass","paving") else 512,9001+313*i)
+    build(name,2048 if name in ("asphalt","brick") else 1024 if name in ("grass","paving","roof","plaster") else 512,9001+313*i)
 
 # Fine metallic flakes and directional abrasion on brushed aluminium.
 n=512
