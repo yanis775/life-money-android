@@ -4,7 +4,7 @@ var objective := Vector3.ZERO
 var objective_visible := false
 var locations: Array[Vector3] = []
 var vehicle_markers: Array[Vector3] = []
-const WORLD_HALF := 76.0
+const WORLD_HALF := 148.0
 
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -14,13 +14,13 @@ func project_pos(p: Vector3) -> Vector2:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.055,0.12,0.135,0.91))
-	for band in [-42.0,0.0,42.0]:
+	for band in [-96.0,-42.0,0.0,42.0,96.0]:
 		var a:=project_pos(Vector3(-WORLD_HALF,0,band))
 		var b:=project_pos(Vector3(WORLD_HALF,0,band))
-		draw_line(a,b,Color(0.31,0.43,0.47),9)
+		draw_line(a,b,Color(0.31,0.43,0.47),5)
 		a=project_pos(Vector3(band,0,-WORLD_HALF))
 		b=project_pos(Vector3(band,0,WORLD_HALF))
-		draw_line(a,b,Color(0.31,0.43,0.47),9)
+		draw_line(a,b,Color(0.31,0.43,0.47),5)
 	for loc in locations:
 		draw_circle(project_pos(loc),4,Color(0.96,0.77,0.39))
 	for loc in vehicle_markers:

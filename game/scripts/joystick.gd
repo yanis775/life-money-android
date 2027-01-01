@@ -1,6 +1,8 @@
 extends Control
 
 var axis := Vector2.ZERO
+var pad_color := Color(0.37,0.84,0.72,0.85)
+var pad_label := "DÉPLACEMENT"
 var finger := -1
 var mouse_held := false
 const RADIUS := 66.0
@@ -50,4 +52,5 @@ func _draw() -> void:
 	var center := size * 0.5
 	draw_circle(center, RADIUS + 15.0, Color(0.02, 0.07, 0.10, 0.65))
 	draw_arc(center, RADIUS + 12.0, 0, TAU, 64, Color(0.75, 0.93, 1.0, 0.65), 2.0, true)
-	draw_circle(center + axis * RADIUS, 28.0, Color(0.37, 0.84, 0.72, 0.85))
+	draw_circle(center + axis * RADIUS, 28.0, pad_color)
+	draw_string(ThemeDB.fallback_font,Vector2(0,size.y-5),pad_label,HORIZONTAL_ALIGNMENT_CENTER,size.x,15,Color(0.95,0.97,1.0,0.92))

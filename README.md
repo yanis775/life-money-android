@@ -1,10 +1,9 @@
-# LIFE MONEY — De 500 € à millionnaire
+# LIFE MONEY — Android
 
-Jeu Android 3D original en français, développé avec Godot 4.4.1.
-La version 1.1 contient 5 activités rémunérées, 12 voitures, 4 espaces de stationnement dont 3 garages achetables, de l'immobilier, des actions fictives, une sauvegarde et des options graphiques.
+Simulation de vie et d'investissement en monde ouvert original. Version 1.2 : carte 300 × 300 m, nouveau rendu Vulkan Mobile, textures PBR générées, effets météo, caméra indépendante au second joystick, véhicules et garages préservés.
 
-Les sources Godot se trouvent dans `game/`. Le workflow GitHub Actions compile une APK de test Android arm64, exécute les vérifications du système automobile et publie le résultat dans les artefacts du workflow. Des essais réels sur téléphone restent nécessaires.
+## Installer
 
-## Compilation
-Ouvrir Actions > Compiler LIFE MONEY Android > Run workflow si la compilation ne se lance pas automatiquement. Une fois la compilation réussie, télécharger l'artefact LIFE-MONEY-APK, extraire le ZIP puis installer LIFE_MONEY.apk.
-Pour les détails du jeu, lire [la documentation du projet](game/README.md).
+Dans Actions, ouvrir la dernière compilation réussie puis télécharger l'artefact LIFE-MONEY-APK et extraire LIFE_MONEY.apk. APK de test signée. Les tests automatiques vérifient les véhicules, la scène et les commandes; performances à valider sur téléphone.
+
+Sources Godot 4.4.1 dans game/.

@@ -1,0 +1,196 @@
+extends RefCounted
+# Original compact districts: housing, offices, shopfronts and a landscaped park.
+var rng:=RandomNumberGenerator.new()
+
+func build(t) -> void:
+	rng.seed=180927
+	for side in [-1,1]:
+		for z in [-127.0,-114.0,-79.0,-65.0,-24.0,-12.0,18.0,31.0,65.0,79.0,115.0,128.0]:
+			t.house(Vector3(side*111.0,0,z),-PI/2 if side==1 else PI/2,rng.randf()>0.45)
+			if z not in [-127.0,128.0]:
+				t.tree(Vector3(side*126.0,0,z+2))
+		for x in [-78.0,-65.0,-30.0,-17.0,17.0,30.0,65.0,78.0]:
+			t.house(Vector3(x,0,side*111.0),PI if side==-1 else 0,rng.randf()>0.6)
+			t.tree(Vector3(x+3.0,0,side*127.0))
+	office(t,Vector3(74,0,-69),Vector3(13,17,13),5)
+	office(t,Vector3(74,0,-18),Vector3(14,24,15),7)
+	office(t,Vector3(-73,0,-69),Vector3(16,19,14),6)
+	office(t,Vector3(-75,0,67),Vector3(13,15,12),4)
+	office(t,Vector3(24,0,-77),Vector3(14,13,12),4)
+	office(t,Vector3(-23,0,-77),Vector3(12,21,11),6)
+	t.commercial(Vector3(74,0,20),-PI/2,"MARCHÉ DU RIVAGE",t.mats.cream)
+	t.commercial(Vector3(-74,0,18),PI/2,"CAFÉ DES JARDINS",t.mats.brick)
+	t.commercial(Vector3(24,0,77),PI,"ATELIER RIVAGE",t.mats.teal)
+	parking_lot(t,Vector3(75,0,32),3)
+	parking_lot(t,Vector3(-74,0,31),3)
+	park(t,Vector3(73,0,73))
+	park(t,Vector3(-72,0,-25),false)
+	for road in [-96.0,-42.0,0.0,42.0,96.0]:
+		for v in [-129.0,-78.0,-23.0,23.0,78.0,129.0]:
+			t.lamp(Vector3(v,0,road+6.3))
+		for v in [-123.0,-73.0,-24.0,24.0,73.0,123.0]:
+			t.lamp(Vector3(road-6.3,0,v))
+	for z in [-130,-110,-85,86,111,130]:
+		for x in [-132,132]:
+			t.tree(Vector3(x,0,z))
+	_hills(t)
+	# Detail batches only near places where the player can visually appreciate them.
+	grass_patch(t,Vector3(73,0,73),Vector2(23,23),320)
+	grass_patch(t,Vector3(-72,0,-25),Vector2(20,18),240)
+	for p in [Vector3(-23,0,28),Vector3(31,0,27),Vector3(-31,0,-29),Vector3(30,0,-31),Vector3(-120,0,69),Vector3(120,0,-65)]:
+		grass_patch(t,p,Vector2(9,8),110)
+
+func office(t,p: Vector3,dims: Vector3,floors: int) -> void:
+	var n:=Node3D.new()
+	n.position=p
+	t.add_child(n)
+	var floor_h:=dims.y/float(floors)
+	var cladding: Material=t.mats.concrete
+	t.box(n,Vector3(0,dims.y/2,0),dims,cladding,true)
+	t.box(n,Vector3(0,0.25,0),Vector3(dims.x+1.6,0.5,dims.z+1.6),t.mats.pavement)
+	t.box(n,Vector3(0,dims.y+0.18,0),Vector3(dims.x+0.36,0.36,dims.z+0.36),t.mats.metal)
+	t.box(n,Vector3(0,dims.y+0.68,0),Vector3(3.0,1.0,3.8),t.mats.concrete)
+	var front_glass: Array[Transform3D]=[]
+	var back_glass: Array[Transform3D]=[]
+	var side_glass: Array[Transform3D]=[]
+	var side_glow: Array[Transform3D]=[]
+	var cols:=floori(dims.x/2.1)
+	var rows:=floori(dims.z/2.1)
+	for level in range(floors):
+		var y: float=float(level)*floor_h+floor_h*0.55
+		for i in range(cols):
+			var x: float=(float(i)-float(cols-1)/2.0)*2.1
+			for side in [-1,1]:
+				var tr:=Transform3D(Basis.IDENTITY,Vector3(x,y,side*(dims.z/2+0.035)))
+				if rng.randf()<0.15: back_glass.append(tr)
+				else: front_glass.append(tr)
+		for j in range(rows):
+			var z: float=(float(j)-float(rows-1)/2.0)*2.1
+			for side in [-1,1]:
+				var tr:=Transform3D(Basis.IDENTITY,Vector3(side*(dims.x/2+0.035),y,z))
+				if rng.randf()<0.13: side_glow.append(tr)
+				else: side_glass.append(tr)
+		if level>0:
+			t.box(n,Vector3(0,level*floor_h,0),Vector3(dims.x+0.13,0.1,dims.z+0.13),t.mats.frame)
+	t.multibox(n,Vector3(1.70,floor_h*0.65,0.11),t.mats.glass,front_glass)
+	t.multibox(n,Vector3(1.70,floor_h*0.65,0.11),t.mats.window_glow,back_glass)
+	t.multibox(n,Vector3(0.11,floor_h*0.65,1.70),t.mats.glass,side_glass)
+	t.multibox(n,Vector3(0.11,floor_h*0.65,1.70),t.mats.window_glow,side_glow)
+	for x in [-dims.x*0.36,dims.x*0.36]:
+		t.box(n,Vector3(x,dims.y/2,dims.z/2+0.09),Vector3(0.18,dims.y,0.18),t.mats.metal)
+	t.box(n,Vector3(0,1.13,dims.z/2+0.13),Vector3(2.4,2.25,0.15),t.mats.glass)
+	t.box(n,Vector3(0,2.48,dims.z/2+1.0),Vector3(3.8,0.20,2.1),t.mats.metal)
+	for x in [-1.6,1.6]:
+		t.cylinder(n,Vector3(x,1.2,dims.z/2+1.75),0.075,2.4,t.mats.metal)
+
+func parking_lot(t,p: Vector3,count: int) -> void:
+	t.box(t,p+Vector3(0,0.07,0),Vector3(count*4+1,0.14,7.0),t.mats.asphalt)
+	for i in range(count):
+		var x: float=(i-float(count-1)*0.5)*4.0
+		for edge in [-1,1]:
+			t.box(t,p+Vector3(x+edge*1.65,0.15,0),Vector3(0.08,0.018,5.6),t.mats.marking)
+		if i<2:
+			var car: Node3D=t.car_model(Color(0.45+0.12*i,0.48,0.50),i+2)
+			car.position=p+Vector3(x,0.15,0)
+			t.add_child(car)
+
+func park(t,p: Vector3,pond: bool=true) -> void:
+	t.box(t,p+Vector3(0,0.022,0),Vector3(31,0.044,30),t.mats.grass)
+	for side in [-1,1]:
+		t.box(t,p+Vector3(side*12.0,0.08,0),Vector3(1.6,0.13,28),t.mats.pavement)
+		t.box(t,p+Vector3(0,0.08,side*12.0),Vector3(26,0.13,1.6),t.mats.pavement)
+	for i in range(10):
+		var angle:=float(i)*TAU/10
+		t.tree(p+Vector3(cos(angle)*10.0,0,sin(angle)*10.0))
+	for side in [-1,1]:
+		bench(t,p+Vector3(side*7,0,8),0.0)
+		bench(t,p+Vector3(side*7,0,-8),PI)
+	if pond:
+		t.box(t,p+Vector3(0,0.09,0),Vector3(12.8,0.18,8.8),t.mats.concrete)
+		var water:=MeshInstance3D.new()
+		var plane:=PlaneMesh.new()
+		plane.size=Vector2(12,8)
+		water.mesh=plane
+		var m:=ShaderMaterial.new()
+		m.shader=preload("res://shaders/pond.gdshader")
+		water.material_override=m
+		water.position=p+Vector3(0,0.205,0)
+		t.add_child(water)
+		for i in range(12):
+			var a:=i*TAU/12
+			var rock: MeshInstance3D=t.sphere(t,p+Vector3(cos(a)*6.13,0.18,sin(a)*4.15),Vector3(0.65,0.4,0.57),t.mats.concrete)
+			rock.rotation.y=a
+
+func bench(t,p: Vector3,yaw: float) -> void:
+	var n:=Node3D.new()
+	n.position=p
+	n.rotation.y=yaw
+	t.add_child(n)
+	for side in [-1,1]:
+		t.box(n,Vector3(side*.72,0.25,0),Vector3(.12,.5,.5),t.mats.metal)
+	for i in range(4):
+		t.box(n,Vector3(0,0.52,-0.23+i*.15),Vector3(1.85,.075,.13),t.mats.wood)
+	for i in range(3):
+		t.box(n,Vector3(0,.68+i*.16,.28),Vector3(1.85,.13,.06),t.mats.wood)
+	t.box(n,Vector3(-.72,.80,.25),Vector3(.08,.58,.08),t.mats.metal)
+	t.box(n,Vector3(.72,.80,.25),Vector3(.08,.58,.08),t.mats.metal)
+
+func grass_patch(t,p: Vector3,area: Vector2,count: int) -> void:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for angle in [0.0,PI/2]:
+		var a:=Vector3(-.045,0,0).rotated(Vector3.UP,angle)
+		var b:=Vector3(.045,0,0).rotated(Vector3.UP,angle)
+		var c:=Vector3(.012,.28,.055).rotated(Vector3.UP,angle)
+		for v in [a,b,c]:
+			st.add_vertex(v)
+	st.generate_normals()
+	var mesh:=st.commit()
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://shaders/grass.gdshader")
+	mesh.surface_set_material(0,material)
+	var mm:=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=mesh
+	mm.instance_count=count
+	for i in range(count):
+		var scale_value:=rng.randf_range(.65,1.35)
+		var pos:=p+Vector3(rng.randf_range(-area.x/2,area.x/2),.04,rng.randf_range(-area.y/2,area.y/2))
+		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
+	var inst:=MultiMeshInstance3D.new()
+	inst.multimesh=mm
+	inst.visibility_range_end=66
+	inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	t.add_child(inst)
+	t.foliage_batches.append(inst)
+
+func _hills(t) -> void:
+	var noise:=FastNoiseLite.new()
+	noise.seed=81318
+	noise.frequency=0.018
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var step_size:=12.0
+	for ix in range(-23,23):
+		for iz in range(-23,23):
+			var x:=float(ix)*step_size
+			var z:=float(iz)*step_size
+			if maxf(absf(x),absf(z))<139.0:
+				continue
+			var a:=_hill_pos(x,z,noise)
+			var b:=_hill_pos(x+step_size,z,noise)
+			var c:=_hill_pos(x,z+step_size,noise)
+			var d:=_hill_pos(x+step_size,z+step_size,noise)
+			for v in [a,c,b,b,c,d]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var m:=MeshInstance3D.new()
+	m.mesh=st.commit()
+	m.material_override=t.mats.grass
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	t.add_child(m)
+
+func _hill_pos(x: float,z: float,noise: FastNoiseLite) -> Vector3:
+	var border:=clampf((maxf(absf(x),absf(z))-147.0)/90.0,0,1)
+	var y: float=-0.16+border*(8.0+noise.get_noise_2d(x,z)*21.0)
+	return Vector3(x,y,z)

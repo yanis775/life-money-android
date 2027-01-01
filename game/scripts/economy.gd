@@ -34,7 +34,7 @@ var renovated: Array[bool] = [false,false,false,false,false,false]
 var property_market: float = 1.0
 var market_news := "Les marchés ouvrent sans tendance nette."
 var last_day_report := ""
-var quality: int = 1
+var quality: int = 2
 var rng := RandomNumberGenerator.new()
 
 func _init() -> void:
@@ -172,7 +172,7 @@ func load_game() -> void:
 	renovated.assign(c.get_value("game","renovated",renovated))
 	property_market = float(c.get_value("game","property_market",1.0))
 	market_news = str(c.get_value("game","market_news",market_news))
-	quality = clampi(int(c.get_value("game","quality",1)),0,2)
+	quality = clampi(int(c.get_value("game","quality",2)),0,2)
 
 func fleet_count() -> int:
 	var n:=0

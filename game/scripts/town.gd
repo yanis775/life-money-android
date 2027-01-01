@@ -1,5 +1,8 @@
 extends Node3D
 const Vehicles = preload("res://scripts/vehicles.gd")
+const District = preload("res://scripts/district.gd")
+const MAP_HALF := 148.0
+const ROADS := [-96.0,-42.0,0.0,42.0,96.0]
 # Ville originale construite à partir de volumes, de matériaux et d'une graine fixe.
 var mats: Dictionary = {}
 var rng := RandomNumberGenerator.new()
@@ -7,6 +10,14 @@ var sun: DirectionalLight3D
 var environment: Environment
 var sky_mat: ShaderMaterial
 var rain: GPUParticles3D
+var street_light_positions: Array[Vector3] = []
+var street_light_pool: Array[OmniLight3D] = []
+var box_mesh_cache: Dictionary = {}
+var sphere_mesh_cache: Dictionary = {}
+var foliage_batches: Array[MultiMeshInstance3D] = []
+var leaf_card_mesh: QuadMesh
+var leaves: GPUParticles3D
+var cloud_clock := 0.0
 var garage_position := Vector3(12,0,9)
 var garage_signs: Array[Label3D] = []
 var estate_position := Vector3(-12,0,-13)
@@ -27,21 +38,8 @@ func build() -> void:
 	rng.seed = 8275
 	_make_materials()
 	_setup_sky()
-	box(self,Vector3(0,-0.5,0),Vector3(156,1,156),mats.grass,true)
-	for z in [-42.0,0.0,42.0]:
-		box(self,Vector3(0,0.035,z),Vector3(146,0.07,8),mats.asphalt)
-		for x in range(-70,71,7):
-			if abs(x) > 5 and abs(x-42) > 5 and abs(x+42) > 5:
-				box(self,Vector3(x,0.08,z),Vector3(2.6,0.025,0.12),mats.marking)
-		for side in [-1,1]:
-			box(self,Vector3(0,0.10,z+side*5.2),Vector3(146,0.19,2.1),mats.pavement)
-	for x in [-42.0,0.0,42.0]:
-		box(self,Vector3(x,0.041,0),Vector3(8,0.082,146),mats.asphalt)
-		for z in range(-70,71,7):
-			if abs(z) > 5 and abs(z-42) > 5 and abs(z+42) > 5:
-				box(self,Vector3(x,0.095,z),Vector3(0.13,0.025,2.6),mats.marking)
-		for side in [-1,1]:
-			box(self,Vector3(x+side*5.2,0.105,0),Vector3(2.1,0.19,146),mats.pavement)
+	box(self,Vector3(0,-0.5,0),Vector3(300,1,300),mats.grass,true)
+	_build_streets()
 	for side in [-1,1]:
 		for z in [-62.0,-29.0,-17.0,16.0,32.0,58.0]:
 			for band in [1,2]:
@@ -83,26 +81,30 @@ func build() -> void:
 	marker("Dépôt de livraison",delivery_target,Color(0.64,1,0.44))
 	for p in [Vector3(-12,0,5),Vector3(12,0,35),Vector3(-36,0,-5),Vector3(36,0,5),Vector3(-12,0,-35)]:
 		lamp(p)
+	var district:=District.new()
+	district.build(self)
+	_build_light_pool()
 	# Bordures invisibles pour rester dans la carte.
 	for s in [-1,1]:
-		var b := box(self,Vector3(s*76,1,0),Vector3(1,2,152),mats.grass,true)
+		var b := box(self,Vector3(s*148,1,0),Vector3(1,2,296),mats.grass,true)
 		b.hide()
-		b = box(self,Vector3(0,1,s*76),Vector3(152,2,1),mats.grass,true)
+		b = box(self,Vector3(0,1,s*148),Vector3(296,2,1),mats.grass,true)
 		b.hide()
 	rain = particles(Vector3(0,11,0),true)
+	leaves=_leaf_particles()
 
 func _make_materials() -> void:
 	mats = {
-		"grass": material(Color(0.37,0.55,0.28),0.96,0,true),
-		"long_grass": material(Color(0.25,0.46,0.12),0.98,0,true),
-		"asphalt": material(Color(0.16,0.19,0.22),0.92,0,true),
-		"pavement": material(Color(0.67,0.69,0.66),0.94,0,true),
+		"grass": material(Color(0.37,0.55,0.28),0.96),
+		"long_grass": material(Color(0.25,0.46,0.12),0.98),
+		"asphalt": material(Color(0.16,0.19,0.22),0.92),
+		"pavement": material(Color(0.67,0.69,0.66),0.94),
 		"marking": material(Color(0.95,0.93,0.79),0.7),
-		"cream": material(Color(0.86,0.81,0.69),0.84,0,true),
-		"brick": material(Color(0.60,0.36,0.25),0.88,0,true),
+		"cream": material(Color(0.86,0.81,0.69),0.84),
+		"brick": material(Color(0.60,0.36,0.25),0.88),
 		"teal": material(Color(0.27,0.48,0.52),0.56),
-		"roof": material(Color(0.29,0.24,0.22),0.86,0,true),
-		"wood": material(Color(0.48,0.29,0.13),0.76,0,true),
+		"roof": material(Color(0.29,0.24,0.22),0.86),
+		"wood": material(Color(0.48,0.29,0.13),0.76),
 		"glass": material(Color(0.24,0.43,0.58),0.20,0.38),
 		"frame": material(Color(0.91,0.91,0.84),0.68),
 		"leaf": material(Color(0.22,0.43,0.20),0.95),
@@ -112,6 +114,27 @@ func _make_materials() -> void:
 		"cardboard": material(Color(0.72,0.54,0.32),0.95),
 		"lamp": material(Color(1.0,0.82,0.49),0.4)
 	}
+	mats["concrete"]=material(Color(0.63,0.64,0.62),0.83)
+	mats["bark"]=material(Color(0.34,0.25,0.17),0.92)
+	mats["fabric"]=material(Color(0.61,0.61,0.61),0.89)
+	mats["window_glow"]=material(Color(0.88,0.69,0.37),0.35)
+	mats.window_glow.emission_enabled=true
+	mats.window_glow.emission=Color(1.0,0.70,0.34)
+	mats.window_glow.emission_energy_multiplier=0.0
+	_apply_pbr(mats.grass,"grass",0.56)
+	_apply_pbr(mats.long_grass,"grass",0.8,Color(0.74,0.85,0.64))
+	_apply_pbr(mats.asphalt,"asphalt",0.35)
+	_apply_pbr(mats.pavement,"paving",0.6)
+	_apply_pbr(mats.cream,"plaster",0.85,Color(1.0,0.98,0.91))
+	_apply_pbr(mats.brick,"brick",1.20)
+	_apply_pbr(mats.roof,"roof",1.30)
+	_apply_pbr(mats.wood,"wood",0.7)
+	_apply_pbr(mats.concrete,"concrete",0.65)
+	_apply_pbr(mats.bark,"bark",1.0)
+	_apply_pbr(mats.fabric,"fabric",0.8)
+	mats.glass.roughness=0.105
+	mats.glass.metallic=0.62
+	mats.glass.albedo_color=Color(0.23,0.32,0.38)
 	mats.lamp.emission_enabled = true
 	mats.lamp.emission = Color(1.0,0.73,0.35)
 	mats.lamp.emission_energy_multiplier = 0.6
@@ -121,30 +144,48 @@ func material(col: Color, roughness: float, metallic: float=0.0, textured: bool=
 	m.albedo_color = col
 	m.roughness = roughness
 	m.metallic = metallic
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if textured:
-		var noise := FastNoiseLite.new()
-		noise.seed = 22
-		noise.frequency = 0.15
-		var tex := NoiseTexture2D.new()
-		tex.width = 128
-		tex.height = 128
-		tex.seamless = true
-		tex.noise = noise
-		var ramp := Gradient.new()
-		ramp.colors = PackedColorArray([Color(0.65,0.65,0.65),Color.WHITE])
-		tex.color_ramp = ramp
-		m.albedo_texture = tex
-		var normals := NoiseTexture2D.new()
-		normals.width = 128
-		normals.height = 128
-		normals.noise = noise
-		normals.seamless = true
-		normals.as_normal_map = true
-		normals.bump_strength = 2.2
-		m.normal_enabled = true
-		m.normal_texture = normals
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3(0.65,0.65,0.65)
+		_apply_pbr(m,"plaster",0.8,col)
+	return m
+
+func _apply_pbr(m: StandardMaterial3D,key: String,repeat: float,tint: Color=Color.WHITE) -> void:
+	var prefix: String="res://textures/"+key
+	if ResourceLoader.exists(prefix+"_albedo.png"):
+		m.albedo_texture=load(prefix+"_albedo.png")
+		m.normal_texture=load(prefix+"_normal.png")
+		var orm: Texture2D=load(prefix+"_orm.png")
+		m.roughness_texture=orm
+		m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.roughness=1.0
+		m.ao_enabled=true
+		m.ao_texture=orm
+		m.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+		m.ao_light_affect=0.12
+		m.albedo_color=tint
+		m.normal_enabled=true
+		m.normal_scale=0.8
+	else:
+		var noise:=FastNoiseLite.new()
+		noise.seed=key.hash()
+		noise.frequency=0.18
+		var tex:=NoiseTexture2D.new()
+		tex.width=128
+		tex.height=128
+		tex.seamless=true
+		tex.noise=noise
+		var ramp:=Gradient.new()
+		ramp.colors=PackedColorArray([Color(0.72,0.72,0.72),Color.WHITE])
+		tex.color_ramp=ramp
+		m.albedo_texture=tex
+	m.uv1_triplanar=true
+	m.uv1_world_triplanar=true
+	m.uv1_scale=Vector3.ONE*repeat
+
+func fabric_color(col: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D=mats.fabric.duplicate()
+	m.albedo_color=col
+	m.uv1_world_triplanar=false
 	return m
 
 func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=false) -> MeshInstance3D:
@@ -160,10 +201,14 @@ func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=f
 		b.add_child(c)
 		root = b
 	var v := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = dims
-	v.mesh = shape
+	if not box_mesh_cache.has(dims):
+		var shape:=BoxMesh.new()
+		shape.size=dims
+		box_mesh_cache[dims]=shape
+	v.mesh=box_mesh_cache[dims]
 	v.material_override = mat
+	if not solid and dims.length()<2.5:
+		v.visibility_range_end=110.0
 	v.position = Vector3.ZERO if solid else p
 	root.add_child(v)
 	return v
@@ -171,8 +216,8 @@ func box(parent: Node3D, p: Vector3, dims: Vector3, mat: Material, solid: bool=f
 func sphere(parent: Node3D,p: Vector3, size: Vector3,mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
-	mesh.radial_segments = 12
-	mesh.rings = 6
+	mesh.radial_segments = 18
+	mesh.rings = 10
 	m.mesh = mesh
 	m.material_override = mat
 	m.position = p
@@ -193,31 +238,80 @@ func cylinder(parent: Node3D,p: Vector3,r: float,h: float,mat: Material) -> Mesh
 	parent.add_child(m)
 	return m
 
-func house(p: Vector3, rot: float, tall: bool) -> void:
-	var n := Node3D.new()
-	n.position = p
-	n.rotation.y = rot
+func house(p: Vector3,rot: float,tall: bool) -> void:
+	var n:=Node3D.new()
+	n.position=p
+	n.rotation.y=rot
 	add_child(n)
-	var height := 4.8 if tall else 3.1
-	box(n,Vector3(0,height/2,0),Vector3(6.6,height,6),mats.cream if rng.randf()>0.4 else mats.brick,true)
-	box(n,Vector3(0,0.15,3.8),Vector3(2.0,0.25,1.6),mats.pavement)
-	box(n,Vector3(0,1.03,3.03),Vector3(1.08,2.06,0.10),mats.wood)
+	var height:=5.15 if tall else 3.15
+	var facade: StandardMaterial3D=mats.cream if rng.randf()>0.45 else mats.brick
+	box(n,Vector3(0,height/2,0),Vector3(6.6,height,6.0),facade,true)
+	box(n,Vector3(0,0.22,0),Vector3(6.7,0.44,6.1),mats.concrete)
+	box(n,Vector3(0,0.10,3.8),Vector3(2.2,0.20,1.66),mats.pavement)
+	box(n,Vector3(0,0.22,3.44),Vector3(1.7,0.22,0.78),mats.concrete)
+	box(n,Vector3(0,1.12,3.03),Vector3(1.20,2.24,0.13),mats.frame)
+	box(n,Vector3(0,1.12,3.12),Vector3(0.98,2.08,0.11),mats.wood)
+	box(n,Vector3(.34,1.10,3.20),Vector3(0.08,0.08,0.12),mats.metal)
+	box(n,Vector3(0,2.44,3.52),Vector3(2.4,0.16,1.13),mats.roof)
 	for x in [-2.0,2.0]:
 		window(n,Vector3(x,1.65,3.04),1.25,1.25)
 		window(n,Vector3(x,1.65,-3.04),1.25,1.25)
 		if tall:
-			window(n,Vector3(x,3.65,3.04),1.25,1.1)
-	# Toit triangulaire modélisé en deux pans.
-	for s in [-1,1]:
-		var roof := box(n,Vector3(s*1.76,height+0.65,0),Vector3(3.9,0.22,6.6),mats.roof)
-		roof.rotation.z = -s*0.34
+			window(n,Vector3(x,3.94,3.04),1.25,1.15)
+			window(n,Vector3(x,3.94,-3.04),1.25,1.15)
+	for side in [-1,1]:
+		var sidewall:=Node3D.new()
+		sidewall.rotation.y=side*PI/2
+		n.add_child(sidewall)
+		window(sidewall,Vector3(-1.35,1.65,3.34),1.16,1.20)
+		window(sidewall,Vector3(1.35,1.65,3.34),1.16,1.20)
+		if tall:
+			window(sidewall,Vector3(0,3.94,3.34),1.3,1.13)
+		var roof := box(n,Vector3(side*1.76,height+0.65,0),Vector3(3.9,0.22,6.6),mats.roof)
+		roof.rotation.z=-side*0.34
+		var gutter:=cylinder(n,Vector3(side*3.59,height+0.045,0),0.065,6.7,mats.metal)
+		gutter.rotation.x=PI/2
+		var pipe:=cylinder(n,Vector3(side*3.50,height/2,-2.62),0.055,height,mats.metal)
+		pipe.visibility_range_end=115
+	_gable(n,height,facade)
 	box(n,Vector3(1.9,height+1.0,-1.7),Vector3(0.65,1.25,0.65),mats.brick)
+	box(n,Vector3(1.9,height+1.68,-1.7),Vector3(.75,.11,.75),mats.concrete)
 	box(n,Vector3(0,0.04,4.35),Vector3(2.0,0.07,2.3),mats.pavement)
+	if tall and rng.randf()>.45:
+		box(n,Vector3(0,2.92,3.75),Vector3(2.55,.18,1.4),mats.concrete)
+		for x in [-1.12,-.56,0,.56,1.12]:
+			box(n,Vector3(x,3.40,4.36),Vector3(.065,.8,.065),mats.metal)
+		box(n,Vector3(0,3.80,4.36),Vector3(2.35,.065,.065),mats.metal)
+	# Planters, flowerbeds and a neat trim along the facade.
+	for side in [-1,1]:
+		box(n,Vector3(side*2.35,.18,3.38),Vector3(1.25,.25,.64),mats.concrete)
+		for j in range(3):
+			sphere(n,Vector3(side*2.35+(j-1)*.34,.42,3.40),Vector3(.38,.48,.42),mats.leaf2)
+	n.set_meta("residential",true)
+
+func _gable(parent: Node3D,h: float,mat: Material) -> void:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in [-3.02,3.02]:
+		var left:=Vector3(-3.3,h,z)
+		var right:=Vector3(3.3,h,z)
+		var peak:=Vector3(0,h+1.26,z)
+		var verts: Array[Vector3]=[left,peak,right] if z>0 else [right,peak,left]
+		for v in verts:
+			st.set_normal(Vector3(0,0,signf(z)))
+			st.add_vertex(v)
+	var mesh:=MeshInstance3D.new()
+	mesh.mesh=st.commit()
+	mesh.material_override=mat
+	parent.add_child(mesh)
 
 func window(n: Node3D,p: Vector3,w: float,h: float) -> void:
+	var side:=signf(p.z)
 	box(n,p,Vector3(w+0.16,h+0.16,0.12),mats.frame)
-	box(n,p+Vector3(0,0,0.075 if p.z>0 else -0.075),Vector3(w,h,0.08),mats.glass)
-	box(n,p+Vector3(0,0,0.14 if p.z>0 else -0.14),Vector3(0.065,h,0.06),mats.frame)
+	box(n,p+Vector3(0,0,0.082*side),Vector3(w,h,0.08),mats.glass if rng.randf()>0.18 else mats.window_glow)
+	box(n,p+Vector3(0,0,0.146*side),Vector3(0.065,h,0.06),mats.frame)
+	box(n,p+Vector3(0,-h/2-0.09,0.18*side),Vector3(w+.24,.10,.26),mats.concrete)
+	box(n,p+Vector3(0,0.03,0.148*side),Vector3(w,.052,.045),mats.frame)
 
 func commercial(p: Vector3,rot: float,title: String,mat: Material) -> void:
 	var n := Node3D.new()
@@ -238,15 +332,62 @@ func commercial(p: Vector3,rot: float,title: String,mat: Material) -> void:
 	n.add_child(sign)
 
 func tree(p: Vector3) -> void:
-	cylinder(self,p+Vector3(0,1.15,0),0.22,2.3,mats.wood)
-	sphere(self,p+Vector3(0,3.1,0),Vector3(2.8,3.2,2.8),mats.leaf)
-	sphere(self,p+Vector3(0.9,2.8,0.2),Vector3(1.9,2.1,1.9),mats.leaf2)
-	sphere(self,p+Vector3(-0.65,3.5,0.25),Vector3(1.9,2.1,1.9),mats.leaf2)
+	var n:=Node3D.new()
+	n.position=p
+	n.rotation.y=rng.randf()*TAU
+	add_child(n)
+	var height:=rng.randf_range(3.6,6.3)
+	_branch(n,Vector3.ZERO,Vector3(0,height*.71,0),.19,.075,mats.bark)
+	for i in range(4):
+		var angle:=float(i)*TAU/4+rng.randf_range(-.25,.25)
+		var end:=Vector3(cos(angle)*height*.20,height*.77,sin(angle)*height*.20)
+		_branch(n,Vector3(0,height*.44,0),end,.08,.026,mats.bark)
+		var crown:=sphere(n,end+Vector3(0,height*.10,0),Vector3(height*.52,height*.45,height*.49),mats.leaf if i%2==0 else mats.leaf2)
+		crown.rotation_degrees=Vector3(0,angle*180/PI,0)
+	sphere(n,Vector3(0,height*.91,0),Vector3(height*.57,height*.46,height*.53),mats.leaf2)
+	# Small, irregular leaf cards break up the silhouette in the near field.
+	if not is_instance_valid(leaf_card_mesh):
+		leaf_card_mesh=QuadMesh.new()
+		leaf_card_mesh.size=Vector2(.40,.27)
+		var leaf_mat:=ShaderMaterial.new()
+		leaf_mat.shader=preload("res://shaders/leaf.gdshader")
+		leaf_card_mesh.material=leaf_mat
+	var mm:=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=leaf_card_mesh
+	mm.instance_count=125
+	for i in range(mm.instance_count):
+		var angle:=rng.randf()*TAU
+		var y:=rng.randf_range(-1,1)
+		var radius:=sqrt(maxf(0.0,1.0-y*y))*rng.randf_range(.85,1.18)
+		var pos:=Vector3(cos(angle)*height*.36*radius,height*.80+y*height*.24,sin(angle)*height*.34*radius)
+		var basis:=Basis.from_euler(Vector3(rng.randf()*TAU,rng.randf()*TAU,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.75,1.65))
+		mm.set_instance_transform(i,Transform3D(basis,pos))
+	var cards:=MultiMeshInstance3D.new()
+	cards.multimesh=mm
+	cards.visibility_range_end=58
+	cards.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(cards)
+	foliage_batches.append(cards)
+
+func _branch(n: Node3D,a: Vector3,b: Vector3,lower: float,upper: float,mat: Material) -> void:
+	var mesh:=CylinderMesh.new()
+	mesh.bottom_radius=lower
+	mesh.top_radius=upper
+	mesh.height=a.distance_to(b)
+	mesh.radial_segments=9
+	var node:=MeshInstance3D.new()
+	node.mesh=mesh
+	node.material_override=mat
+	node.position=(a+b)*.5
+	node.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
+	n.add_child(node)
 
 func lamp(p: Vector3) -> void:
 	cylinder(self,p+Vector3(0,1.8,0),0.09,3.6,mats.metal)
 	box(self,p+Vector3(0.45,3.5,0),Vector3(0.9,0.12,0.25),mats.metal)
 	box(self,p+Vector3(0.75,3.43,0),Vector3(0.3,0.1,0.25),mats.lamp)
+	street_light_positions.append(p+Vector3(0.75,3.30,0))
 
 func marker(title: String,p: Vector3,col: Color) -> void:
 	var label := Label3D.new()
@@ -267,7 +408,11 @@ func marker(title: String,p: Vector3,col: Color) -> void:
 
 func car_model(col: Color, model: int=0) -> Node3D:
 	var root := Node3D.new()
-	var paint := material(col,0.20,0.64)
+	var paint := material(col,0.19,0.53)
+	paint.clearcoat_enabled=true
+	paint.clearcoat=0.93
+	paint.clearcoat_roughness=0.12
+	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var id:=clampi(model,0,Vehicles.NAMES.size()-1)
 	var length: float=[3.35,3.55,4.10,4.18,4.38,4.45,4.32,4.40,4.55,4.45,4.63,4.72][id]
 	var width: float=[1.61,1.67,1.75,1.78,1.97,1.85,1.85,1.92,1.94,1.99,2.01,2.07][id]
@@ -278,27 +423,78 @@ func car_model(col: Color, model: int=0) -> Node3D:
 	if id==4:
 		base_y=0.59
 		body_height=0.80
-	box(root,Vector3(0,base_y,0),Vector3(width,body_height,length),paint)
-	box(root,Vector3(0,base_y+0.12,-length*0.36),Vector3(width*0.95,body_height*0.55,length*0.27),paint)
+	var belt:=base_y+body_height*.50
+	_loft(root,[
+		Vector4(-length*.50,width*.36,.20,belt*.73),
+		Vector4(-length*.45,width*.47,.18,belt*.87),
+		Vector4(-length*.31,width*.50,.16,belt*.95),
+		Vector4(-length*.13,width*.49,.16,belt),
+		Vector4(length*.17,width*.49,.16,belt),
+		Vector4(length*.32,width*.50,.18,belt*.97),
+		Vector4(length*.46,width*.46,.20,belt*.88),
+		Vector4(length*.50,width*.34,.24,belt*.77)
+	],paint)
 	var cabin_len: float=length*(0.62 if id==4 else 0.48 if id<6 else 0.40)
 	var cabin_y: float=base_y+body_height*0.50+(height-base_y-body_height*0.50)*0.43
 	var cabin_h: float=maxf(0.25,height-base_y-body_height*0.50)
-	box(root,Vector3(0,cabin_y,length*0.045),Vector3(width*0.84,cabin_h,cabin_len),mats.glass)
-	box(root,Vector3(0,height-0.045,length*0.045),Vector3(width*0.85,0.09,cabin_len*0.81),paint)
+	var center_z:=length*.055
+	_loft(root,[
+		Vector4(center_z-cabin_len*.58,width*.38,belt-.04,belt+.07),
+		Vector4(center_z-cabin_len*.33,width*.39,belt-.02,height*.88),
+		Vector4(center_z-cabin_len*.12,width*.40,belt-.01,height),
+		Vector4(center_z+cabin_len*.24,width*.40,belt-.01,height),
+		Vector4(center_z+cabin_len*.46,width*.37,belt-.02,height*.89),
+		Vector4(center_z+cabin_len*.61,width*.34,belt-.04,belt+.08)
+	],mats.glass)
+	_loft(root,[
+		Vector4(center_z-cabin_len*.31,width*.27,height*.89,height*.92),
+		Vector4(center_z-cabin_len*.12,width*.33,height-.055,height+.015),
+		Vector4(center_z+cabin_len*.24,width*.33,height-.055,height+.015),
+		Vector4(center_z+cabin_len*.45,width*.27,height*.87,height*.91)
+	],paint)
 	for side in [-1,1]:
 		var x: float=side*width*0.51
-		box(root,Vector3(x,base_y+0.53,0),Vector3(0.12,0.12,0.35),paint)
+		box(root,Vector3(x,base_y+0.53,-length*.10),Vector3(0.19,0.11,0.21),paint)
+		box(root,Vector3(x*.96,belt-.20,0.31),Vector3(.035,.045,.22),mats.metal)
+		box(root,Vector3(x*.96,.32,0),Vector3(.035,.045,length*.45),mats.rubber)
 		for z in [-length*0.32,length*0.32]:
-			var w:=cylinder(root,Vector3(x,wheel,z),wheel,0.29,mats.rubber)
+			var w:=cylinder(root,Vector3(x,wheel,z),wheel,0.28,mats.rubber)
 			w.rotation.z=PI/2
+			var tyre: CylinderMesh=w.mesh as CylinderMesh
+			tyre.radial_segments=28
+			var torus:=TorusMesh.new()
+			torus.inner_radius=wheel*.63
+			torus.outer_radius=wheel
+			torus.rings=18
+			torus.ring_segments=12
+			var rounded:=MeshInstance3D.new()
+			rounded.mesh=torus
+			rounded.material_override=mats.rubber
+			rounded.position=Vector3(x+side*.095,wheel,z)
+			rounded.rotation.z=PI/2
+			root.add_child(rounded)
 			var rim:=cylinder(root,Vector3(x+side*0.16,wheel,z),wheel*0.64,0.045,mats.metal)
 			rim.rotation.z=PI/2
 			var cap:=cylinder(root,Vector3(x+side*0.19,wheel,z),wheel*0.21,0.045,mats.rubber)
 			cap.rotation.z=PI/2
+			for i in range(6):
+				var angle:=i*TAU/6
+				var spoke:=box(root,Vector3(x+side*.185,wheel+cos(angle)*wheel*.34,z+sin(angle)*wheel*.34),Vector3(.035,wheel*.53,.045),mats.metal)
+				spoke.rotation.x=angle
 		box(root,Vector3(x*0.66,base_y+0.16,-length*0.506),Vector3(width*0.25,0.13,0.065),mats.lamp)
 		box(root,Vector3(x*0.70,base_y+0.18,length*0.506),Vector3(width*0.23,0.12,0.065),material(Color(0.82,0.045,0.035),0.29))
 		box(root,Vector3(x*0.83,0.23,length*0.507),Vector3(0.22,0.13,0.10),mats.metal)
-	box(root,Vector3(0,0.30,-length*0.505),Vector3(width*0.83,0.21,0.09),mats.rubber)
+	box(root,Vector3(0,0.30,-length*0.505),Vector3(width*0.68,0.19,0.09),mats.rubber)
+	for i in range(3):
+		box(root,Vector3(0,.27+i*.05,-length*.523),Vector3(width*.65,.014,.025),mats.metal)
+	box(root,Vector3(0,0.42,length*.508),Vector3(.47,.13,.06),mats.frame)
+	var plate:=Label3D.new()
+	plate.text="LM • %03d" % (model+107)
+	plate.font_size=28
+	plate.pixel_size=.0041
+	plate.position=Vector3(0,.42,length*.523)
+	plate.modulate=Color(.11,.13,.17)
+	root.add_child(plate)
 	box(root,Vector3(0,0.27,length*0.505),Vector3(width*0.87,0.16,0.09),mats.metal)
 	if id>=6:
 		for side in [-1,1]:
@@ -365,28 +561,35 @@ func _setup_sky() -> void:
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/sky.gdshader")
 	sky.sky_material = sky_mat
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size=Sky.RADIANCE_SIZE_128
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.68,0.80,0.95)
+	environment.ambient_light_color = Color(0.74,0.83,0.97)
+	environment.ambient_light_sky_contribution=0.45
 	environment.ambient_light_energy = 0.72
 	environment.fog_enabled = true
-	environment.fog_density = 0.005
+	environment.fog_density = 0.0028
+	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure=1.0
+	environment.adjustment_enabled=true
+	environment.adjustment_contrast=1.035
+	environment.adjustment_saturation=0.92
 	environment.fog_light_color = Color(0.65,0.75,0.86)
 	we.environment = environment
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-35,0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_max_distance = 110.0
 	sun.light_energy = 1.15
 	add_child(sun)
 
 func particles(p: Vector3,is_rain: bool=false) -> GPUParticles3D:
 	var gp := GPUParticles3D.new()
 	gp.position = p
-	gp.amount = 400 if is_rain else 24
+	gp.amount = 700 if is_rain else 42
 	gp.lifetime = 1.4 if is_rain else 0.65
 	gp.emitting = false
 	var pm := ParticleProcessMaterial.new()
@@ -409,21 +612,46 @@ func particles(p: Vector3,is_rain: bool=false) -> GPUParticles3D:
 	add_child(gp)
 	return gp
 
-func update_weather(clock: float, weather: int, quality: int, position_player: Vector3) -> void:
-	var angle := (clock-6.0)/24.0*TAU
-	var daylight := clampf(sin(angle)*1.8+0.15,0.04,1.0)
-	var direction := Vector3(cos(angle)*0.82,sin(angle),-0.42).normalized()
-	sun.rotation_degrees = Vector3(-clampf(sin(angle)*68.0,5.0,68.0),-clock*15.0,0)
-	sun.light_energy = 1.25*daylight*(0.6 if weather==2 else 1.0)
-	sun.shadow_enabled = quality>0
-	environment.ambient_light_energy = 0.23+daylight*0.52
-	environment.fog_density = 0.013 if weather==2 else 0.004
+func update_weather(clock: float,weather: int,quality: int,position_player: Vector3) -> void:
+	var angle: float=(clock-6.0)/24.0*TAU
+	var daylight: float=clampf(sin(angle)*1.65+0.15,.025,1.0)
+	var direction:=Vector3(cos(angle)*.82,sin(angle),-.42).normalized()
+	sun.look_at_from_position(direction*35.0,Vector3.ZERO,Vector3.UP)
+	var sunset:=1.0-smoothstep(.05,.42,maxf(direction.y,0))
+	sun.light_color=Color(1.0,.94,.85).lerp(Color(1.0,.64,.34),sunset*.70)
+	sun.light_energy=1.65*daylight*(.53 if weather==2 else 1.0)
+	sun.shadow_enabled=quality>0 and daylight>0.1
+	sun.directional_shadow_max_distance=[45.0,82.0,125.0][quality]
+	environment.ambient_light_energy=.16+daylight*.58
+	environment.ambient_light_color=Color(.44,.55,.78).lerp(Color(.75,.83,.97),daylight)
+	environment.fog_density=.009 if weather==2 else .0027
+	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
+	var wet: bool=weather==2
+	mats.asphalt.roughness=.38 if wet else 1.0
+	mats.asphalt.albedo_color=Color(.73,.76,.78) if wet else Color.WHITE
+	mats.pavement.roughness=.56 if wet else 1.0
+	# Terrain remains visible; high-frequency grass and leaf cards scale down on low quality.
+	for batch in foliage_batches:
+		batch.visible=quality>0
+	rain.position=position_player+Vector3(0,10,0)
+	var rain_amount:=1000 if quality==2 else 500
+	if rain.amount!=rain_amount:
+		rain.amount=rain_amount
+	rain.emitting=wet and quality>0
+	if is_instance_valid(leaves):
+		leaves.position=position_player+Vector3(0,2,0)
+		leaves.emitting=weather==1 and quality>0
+	cloud_clock+=.12
 	sky_mat.set_shader_parameter("daylight",daylight)
 	sky_mat.set_shader_parameter("sun_direction",direction)
-	sky_mat.set_shader_parameter("cloudiness",[0.18,0.55,0.93][weather])
-	sky_mat.set_shader_parameter("cloud_quality",[0.0,0.5,1.0][quality])
-	rain.position = position_player+Vector3(0,10,0)
-	rain.emitting = weather==2 and quality>0
+	sky_mat.set_shader_parameter("cloudiness",[.20,.53,.92][weather])
+	sky_mat.set_shader_parameter("cloud_quality",[0.0,.45,1.0][quality])
+	sky_mat.set_shader_parameter("cloud_offset",cloud_clock)
+	_update_street_lighting(position_player,daylight,quality)
+	if RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		environment.glow_enabled=quality==2
+		environment.glow_intensity=.28
+		environment.glow_hdr_threshold=1.15
 
 func resident(pos: Vector3) -> void:
 	var n:=Node3D.new()
@@ -437,3 +665,160 @@ func resident(pos: Vector3) -> void:
 		box(n,Vector3(x,0.44,0),Vector3(0.21,0.76,0.23),mats.metal)
 	for x in [-0.31,0.31]:
 		box(n,Vector3(x,1.11,0),Vector3(0.13,0.53,0.15),cloth)
+
+func _build_streets() -> void:
+	var stripes_x: Array[Transform3D]=[]
+	var stripes_z: Array[Transform3D]=[]
+	var crossing_x: Array[Transform3D]=[]
+	var crossing_z: Array[Transform3D]=[]
+	for road in ROADS:
+		box(self,Vector3(0,0.036,road),Vector3(292,0.072,8.0),mats.asphalt)
+		box(self,Vector3(road,0.039,0),Vector3(8,0.078,292),mats.asphalt)
+		for index in range(-138,139,7):
+			var at_intersection:=false
+			for cross in ROADS:
+				if absf(float(index)-float(cross))<7.0:
+					at_intersection=true
+			if not at_intersection:
+				stripes_x.append(Transform3D(Basis.IDENTITY,Vector3(index,0.082,road)))
+				stripes_z.append(Transform3D(Basis.IDENTITY,Vector3(road,0.086,index)))
+		var edges: Array[float]=[-146.0]
+		for cross in ROADS:
+			edges.append(float(cross)-6.2)
+			edges.append(float(cross)+6.2)
+		edges.append(146.0)
+		for k in range(0,edges.size()-1,2):
+			var start: float=edges[k]
+			var finish: float=edges[k+1]
+			var length:=finish-start
+			var center: float=(start+finish)*0.5
+			for side in [-1,1]:
+				box(self,Vector3(center,0.088,road+side*5.25),Vector3(length,0.17,2.2),mats.pavement)
+				box(self,Vector3(road+side*5.25,0.09,center),Vector3(2.2,0.18,length),mats.pavement)
+				box(self,Vector3(center,0.115,road+side*4.12),Vector3(length,0.23,0.20),mats.concrete)
+				box(self,Vector3(road+side*4.12,0.115,center),Vector3(0.20,0.23,length),mats.concrete)
+		for cross in ROADS:
+			for side in [-1,1]:
+				for stripe in range(-3,4):
+					crossing_x.append(Transform3D(Basis.IDENTITY,Vector3(road+side*5.0,0.095,cross+stripe*0.9)))
+					crossing_z.append(Transform3D(Basis.IDENTITY,Vector3(cross+stripe*0.9,0.095,road+side*5.0)))
+	multibox(self,Vector3(2.8,0.018,0.13),mats.marking,stripes_x)
+	multibox(self,Vector3(0.13,0.018,2.8),mats.marking,stripes_z)
+	multibox(self,Vector3(1.8,0.018,0.48),mats.marking,crossing_x)
+	multibox(self,Vector3(0.48,0.018,1.8),mats.marking,crossing_z)
+
+func multibox(parent: Node3D,dims: Vector3,mat: Material,transforms: Array[Transform3D],max_distance: float=0.0) -> MultiMeshInstance3D:
+	var mesh:=BoxMesh.new()
+	mesh.size=dims
+	mesh.material=mat
+	var mm:=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=mesh
+	mm.instance_count=transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i,transforms[i])
+	var inst:=MultiMeshInstance3D.new()
+	inst.multimesh=mm
+	if max_distance>0.0:
+		inst.visibility_range_end=max_distance
+	parent.add_child(inst)
+	return inst
+
+func _build_light_pool() -> void:
+	for i in range(9):
+		var light:=OmniLight3D.new()
+		light.omni_range=14.0
+		light.omni_attenuation=1.25
+		light.light_color=Color(1.0,0.79,0.51)
+		light.light_energy=2.2
+		light.shadow_enabled=false
+		light.hide()
+		add_child(light)
+		street_light_pool.append(light)
+
+func _update_street_lighting(pos: Vector3,daylight: float,quality: int) -> void:
+	var selected:=street_light_positions.duplicate()
+	selected.sort_custom(func(a: Vector3,b: Vector3): return a.distance_squared_to(pos)<b.distance_squared_to(pos))
+	var brightness:=clampf(1.0-daylight*1.65,0,1)
+	mats.lamp.emission_energy_multiplier=0.15+brightness*2.7
+	mats.window_glow.emission_energy_multiplier=brightness*0.9
+	for i in range(street_light_pool.size()):
+		var light: OmniLight3D=street_light_pool[i]
+		var count:=3 if quality==0 else 6 if quality==1 else 9
+		light.visible=i<selected.size() and i<count and brightness>0.1
+		if i<selected.size():
+			light.position=selected[i]
+			light.light_energy=2.2*brightness
+
+func _leaf_particles() -> GPUParticles3D:
+	var gp:=GPUParticles3D.new()
+	gp.amount=35
+	gp.lifetime=5.0
+	gp.emitting=false
+	var pm:=ParticleProcessMaterial.new()
+	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents=Vector3(10,4,10)
+	pm.direction=Vector3(1,-0.3,0.4)
+	pm.spread=24.0
+	pm.gravity=Vector3(0,-0.32,0)
+	pm.initial_velocity_min=0.25
+	pm.initial_velocity_max=1.8
+	pm.angular_velocity_min=-48
+	pm.angular_velocity_max=70
+	gp.process_material=pm
+	var mesh:=QuadMesh.new()
+	mesh.size=Vector2(0.09,0.06)
+	var mat:=material(Color(0.46,0.35,0.12),0.87)
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mesh.material=mat
+	gp.draw_pass_1=mesh
+	add_child(gp)
+	return gp
+
+func _loft(parent: Node3D,sections: Array,mat: Material) -> void:
+	var rings: Array=[]
+	for section in sections:
+		var w: float=section.y
+		var low: float=section.z
+		var top: float=section.w
+		var z: float=section.x
+		var edge: float=minf(.115,(top-low)*.25)
+		rings.append([Vector3(-w*.72,low,z),Vector3(-w*.96,low+edge,z),
+			Vector3(-w,top-edge,z),Vector3(-w*.78,top,z),Vector3(w*.78,top,z),
+			Vector3(w,top-edge,z),Vector3(w*.96,low+edge,z),Vector3(w*.72,low,z)])
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in range(rings.size()-1):
+		for k in range(8):
+			var next: int=(k+1)%8
+			var a: Vector3=rings[j][k]
+			var b: Vector3=rings[j+1][k]
+			var c: Vector3=rings[j][next]
+			var d: Vector3=rings[j+1][next]
+			for v in [a,c,b,c,d,b]:
+				st.add_vertex(v)
+	for end in [0,rings.size()-1]:
+		for i in range(1,7):
+			var verts: Array=[rings[end][0],rings[end][i+1],rings[end][i]] if end==0 else [rings[end][0],rings[end][i],rings[end][i+1]]
+			for v in verts:
+				st.add_vertex(v)
+	st.index()
+	st.generate_normals()
+	var node:=MeshInstance3D.new()
+	node.mesh=st.commit()
+	node.material_override=mat
+	parent.add_child(node)
+
+func capsule_part(parent: Node3D,p: Vector3,r: float,h: float,scale_xyz: Vector3,mat: Material) -> MeshInstance3D:
+	var mesh:=CapsuleMesh.new()
+	mesh.radius=r
+	mesh.height=maxf(h,r*2)
+	mesh.radial_segments=16
+	mesh.rings=8
+	var node:=MeshInstance3D.new()
+	node.mesh=mesh
+	node.position=p
+	node.scale=scale_xyz
+	node.material_override=mat
+	parent.add_child(node)
+	return node

@@ -23,6 +23,11 @@ var vehicle_speed: float = 0.0
 var dust: GPUParticles3D
 var camera: Camera3D
 var camera_yaw := 0.0
+var camera_pitch := 0.32
+var look_pad: Joystick
+var camera_blur: MeshInstance3D
+var camera_blur_mat: ShaderMaterial
+var driving_lights: Array[SpotLight3D] = []
 var joystick: Joystick
 var drive_mode := false
 var clock := 8.0
@@ -102,35 +107,40 @@ func _build_player() -> void:
 	player.add_child(driving_collision)
 	person = Node3D.new()
 	player.add_child(person)
-	var shirt := town.material(Color(0.13,0.43,0.50),0.84)
+	var shirt:=town.fabric_color(Color(0.18,0.30,0.35))
 	var skin := town.material(Color(0.68,0.42,0.29),0.88)
-	var pants := town.material(Color(0.12,0.17,0.25),0.88)
+	var pants:=town.fabric_color(Color(0.19,0.23,0.27))
 	var shoes := town.material(Color(0.10,0.10,0.11),0.88)
-	town.box(person,Vector3(0,1.19,0),Vector3(0.56,0.63,0.31),shirt)
-	town.sphere(person,Vector3(0,1.72,0),Vector3(0.38,0.45,0.36),skin)
-	town.sphere(person,Vector3(0,1.88,0.025),Vector3(0.39,0.17,0.37),shoes)
-	for x in [-0.16,0.16]:
+	town.capsule_part(person,Vector3(0,1.19,0),.22,.62,Vector3(1.0,1.0,.65),shirt)
+	town.sphere(person,Vector3(0,.92,0),Vector3(.42,.30,.29),pants)
+	town.cylinder(person,Vector3(0,1.53,0),.085,.15,skin)
+	town.sphere(person,Vector3(0,1.70,0),Vector3(.28,.35,.29),skin)
+	town.sphere(person,Vector3(0,1.67,-.143),Vector3(.075,.086,.073),skin)
+	town.sphere(person,Vector3(0,1.82,.018),Vector3(.29,.145,.29),shoes)
+	for x in [-0.12,0.12]:
 		var leg := Node3D.new()
 		leg.position = Vector3(x,0.9,0)
 		person.add_child(leg)
-		town.box(leg,Vector3(0,-0.36,0),Vector3(0.24,0.68,0.25),pants)
-		town.box(leg,Vector3(0,-0.79,-0.045),Vector3(0.26,0.20,0.40),shoes)
+		town.capsule_part(leg,Vector3(0,-.33,0),.101,.68,Vector3(1.0,1.00,1.12),pants)
+		town.sphere(leg,Vector3(0,-.77,-.055),Vector3(.22,.18,.33),shoes)
 		limbs.append(leg)
-	for x in [-0.37,0.37]:
+	for x in [-0.25,0.25]:
 		var arm := Node3D.new()
 		arm.position = Vector3(x,1.45,0)
 		person.add_child(arm)
-		town.box(arm,Vector3(0,-0.17,0),Vector3(0.18,0.34,0.19),shirt)
-		town.box(arm,Vector3(0,-0.45,0),Vector3(0.16,0.25,0.16),skin)
+		town.capsule_part(arm,Vector3(0,-.14,0),.075,.29,Vector3.ONE,shirt)
+		town.capsule_part(arm,Vector3(0,-.37,0),.067,.28,Vector3.ONE,skin)
+		town.sphere(arm,Vector3(0,-.53,0),Vector3(.13,.16,.12),skin)
 		limbs.append(arm)
 	camera = Camera3D.new()
-	camera.fov = 70
+	camera.fov = 68
 	camera.near = 0.15
-	camera.far = 180.0
+	camera.far = 385.0
 	add_child(camera)
 	camera.current = true
 	camera.position = player.position+Vector3(0,5.5,8)
 	camera.look_at(player.position+Vector3(0,1.5,0))
+	_build_camera_blur()
 	dust = town.particles(player.position)
 	dust.local_coords = false
 
@@ -189,12 +199,13 @@ func _toggle_car() -> void:
 		person.rotation.y=car_visual.rotation.y
 		person.show()
 		car_visual.queue_free()
+		driving_lights.clear()
 		car_visual=null
 		walking_collision.set_deferred("disabled",false)
 		driving_collision.set_deferred("disabled",true)
 		player.position+=Vector3(1.8,0,0).rotated(Vector3.UP,person.rotation.y)
-		player.position.x=clampf(player.position.x,-73.0,73.0)
-		player.position.z=clampf(player.position.z,-73.0,73.0)
+		player.position.x=clampf(player.position.x,-146.0,146.0)
+		player.position.z=clampf(player.position.z,-146.0,146.0)
 		player.velocity=Vector3.ZERO
 		_note("Voiture garée. Retrouve-la dans Ma collection.")
 	else:
@@ -216,6 +227,7 @@ func _toggle_car() -> void:
 		var node: Node3D=parked_cars[econ.car]
 		car_visual=town.car_model(Vehicles.PAINTS[econ.car],econ.car)
 		player.add_child(car_visual)
+		_add_headlights()
 		car_visual.rotation.y=node.rotation.y
 		player.position=node.position+Vector3(0,0.12,0)
 		player.velocity=Vector3.ZERO
@@ -243,6 +255,7 @@ func _input(event: InputEvent) -> void:
 			camera_drag = -1
 	elif event is InputEventScreenDrag and event.index==camera_drag:
 		camera_yaw -= event.relative.x*0.008
+		camera_pitch=clampf(camera_pitch-event.relative.y*0.003,0.10,1.02)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_E:
 			_interact()
@@ -254,6 +267,12 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
+	var old_camera_projection:=camera.get_camera_projection()*Projection(camera.get_camera_transform().affine_inverse())
+	var turn:=Vector2.ZERO
+	if modal_kind=="":
+		turn=look_pad.axis
+		camera_yaw=fposmod(camera_yaw-turn.x*delta*2.7,TAU)
+		camera_pitch=clampf(camera_pitch-turn.y*delta*1.3,0.10,1.02)
 	var movement := Vector2.ZERO
 	if modal_kind=="":
 		movement = joystick.axis
@@ -300,7 +319,8 @@ func _physics_process(delta: float) -> void:
 	if player.position.y<-5:
 		player.position = Vector3(0,1,17)
 	var target := player.global_position+Vector3(0,1.3,0)
-	var offset := Vector3(0,5.0,8.5 if not drive_mode else 11.5).rotated(Vector3.UP,camera_yaw)
+	var distance := 6.5 if not drive_mode else 9.0
+	var offset := Vector3(0,sin(camera_pitch)*distance,cos(camera_pitch)*distance).rotated(Vector3.UP,camera_yaw)
 	var query := PhysicsRayQueryParameters3D.create(target,target+offset)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -309,10 +329,16 @@ func _physics_process(delta: float) -> void:
 		desired = hit.position + hit.normal*0.45
 	camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
 	camera.look_at(target)
+	if is_instance_valid(camera_blur):
+		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
+		var moving_camera:=turn.length()>0.05 or pace>4.5 or camera_drag>=0
+		camera_blur.visible=econ.quality==2 and mobile_render and moving_camera
+		camera_blur_mat.set_shader_parameter("previous_view_projection",old_camera_projection)
+		camera_blur_mat.set_shader_parameter("strength",0.48 if drive_mode else 0.27)
 	dust.position = player.position
 	dust.emitting = econ.quality>0 and (drive_mode and pace>7.5 or job_index==0 and job_step>0 and pace>0.8)
 	if blur_rect:
-		blur_rect.visible = econ.quality==2 and drive_mode and pace>7.5
+		blur_rect.visible = econ.quality==2 and RenderingServer.get_current_rendering_method()=="gl_compatibility" and drive_mode and pace>7.5
 		blur_mat.set_shader_parameter("strength",clampf((pace-7.5)/550.0,0.0,0.026))
 	if job_index==0 and job_step>0:
 		for i in range(town.lawn_tiles.size()):
@@ -347,6 +373,8 @@ func _process(delta: float) -> void:
 	if light_timer>0.7:
 		light_timer=0
 		town.update_weather(clock,weather,econ.quality,player.position)
+		for beam in driving_lights:
+			beam.visible=clock<6.5 or clock>18.8 or weather==2
 	save_timer+=delta
 	if save_timer>18:
 		save_timer=0
@@ -674,14 +702,17 @@ func _build_ui() -> void:
 	minimap.locations.append(town.estate_position)
 	ui.add_child(minimap)
 	context_button=_button(ui,"Interagir",_interact,true)
-	context_button.position=Vector2(1013,489)
-	context_button.size=Vector2(242,76)
+	context_button.position=Vector2(1013,322)
+	context_button.size=Vector2(242,69)
 	car_button=_button(ui,"Voiture",_toggle_car)
-	car_button.position=Vector2(1013,582)
+	car_button.position=Vector2(1013,399)
 	car_button.size=Vector2(242,68)
-	var rotate:=_button(ui,"Caméra ↻",func(): camera_yaw+=PI/2)
-	rotate.position=Vector2(1060,414)
-	rotate.size=Vector2(195,52)
+	look_pad=Joystick.new()
+	look_pad.pad_label="CAMÉRA"
+	look_pad.pad_color=Color(0.78,0.87,1.0,0.88)
+	look_pad.position=Vector2(1033,480)
+	look_pad.size=Vector2(200,200)
+	ui.add_child(look_pad)
 	modal=_panel(ui,Vector2(205,96),Vector2(870,530))
 	modal.add_theme_stylebox_override("panel",_style(Color(0.025,0.08,0.115,0.99),20,Color(0.36,0.71,0.65)))
 	var modal_v:=VBoxContainer.new()
@@ -704,11 +735,15 @@ func _close_modal() -> void:
 	modal.hide()
 	joystick.axis=Vector2.ZERO
 	joystick.show()
+	look_pad.axis=Vector2.ZERO
+	look_pad.show()
 
 func _open_modal(kind: String) -> void:
 	modal_kind=kind
 	joystick.axis=Vector2.ZERO
 	joystick.hide()
+	look_pad.axis=Vector2.ZERO
+	look_pad.hide()
 	for c in modal_list.get_children():
 		modal_list.remove_child(c)
 		c.queue_free()
@@ -836,7 +871,7 @@ func _open_modal(kind: String) -> void:
 		"settings":
 			_title("RÉGLAGES","Les effets avancés demandent plus de puissance et d'énergie.")
 			for i in range(3):
-				_button(modal_list,["Économie • ombres limitées","Équilibré • nuages et particules","Élevé • nuages plus détaillés + flou de vitesse"][i]+("  ✓" if econ.quality==i else ""),_set_quality.bind(i))
+				_button(modal_list,["Économie • 30 FPS, rendu simplifié","Équilibré • 45 FPS, résolution adaptative","Ultra • cible 60 FPS, PBR + nuages + flou caméra"][i]+("  ✓" if econ.quality==i else ""),_set_quality.bind(i))
 			_button(modal_list,"Sauvegarder la partie",_save_and_close)
 			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
 
@@ -977,9 +1012,44 @@ func _sleep() -> void:
 	_note(econ.last_day_report,7)
 
 func _apply_quality() -> void:
-	Engine.max_fps=30 if econ.quality==0 else 60
+	Engine.max_fps=[30,45,60][econ.quality]
 	town.update_weather(clock,weather,econ.quality,player.position)
-	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if econ.quality==0 else Viewport.MSAA_2X
+	var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
+	if mobile_render:
+		get_viewport().scaling_3d_scale=[0.65,0.84,1.0][econ.quality]
+		get_viewport().msaa_3d=Viewport.MSAA_DISABLED if econ.quality==0 else Viewport.MSAA_2X if econ.quality==1 else Viewport.MSAA_4X
+		get_viewport().screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if econ.quality>0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	else:
+		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
+
+func _build_camera_blur() -> void:
+	camera_blur=MeshInstance3D.new()
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(2,2)
+	camera_blur.mesh=quad
+	camera_blur_mat=ShaderMaterial.new()
+	camera_blur_mat.shader=preload("res://shaders/camera_motion.gdshader")
+	camera_blur_mat.render_priority=10
+	camera_blur.material_override=camera_blur_mat
+	camera_blur.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera_blur.extra_cull_margin=1000
+	camera.add_child(camera_blur)
+	camera_blur.hide()
+
+func _add_headlights() -> void:
+	driving_lights.clear()
+	for side in [-1,1]:
+		var beam:=SpotLight3D.new()
+		beam.position=Vector3(side*0.6,0.70,-1.92)
+		beam.rotation_degrees=Vector3(-6,side*3,0)
+		beam.light_color=Color(1.0,0.92,0.77)
+		beam.light_energy=2.3
+		beam.spot_range=28.0
+		beam.spot_angle=28.0
+		beam.shadow_enabled=false
+		beam.visible=clock<6.5 or clock>18.8 or weather==2
+		car_visual.add_child(beam)
+		driving_lights.append(beam)
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
