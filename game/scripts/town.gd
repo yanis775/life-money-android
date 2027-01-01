@@ -88,6 +88,7 @@ func build() -> void:
 		lamp(p)
 	var district:=District.new()
 	district.build(self)
+	_meadow()
 	_build_light_pool()
 	add_child(optics)
 	optics.setup(self)
@@ -139,7 +140,7 @@ func _make_materials() -> void:
 	road_finish.set_shader_parameter("weather_map",load("res://textures/road_weather.png"))
 	_apply_pbr(mats.pavement,"paving",0.6)
 	_apply_pbr(mats.cream,"plaster",0.85,Color(1.0,0.98,0.91))
-	_apply_pbr(mats.brick,"brick",1.20)
+	_apply_pbr(mats.brick,"brick",.52)
 	_apply_pbr(mats.roof,"roof",1.30)
 	_apply_pbr(mats.wood,"wood",0.7)
 	_apply_pbr(mats.concrete,"concrete",0.65)
@@ -608,12 +609,15 @@ func _setup_sky() -> void:
 	var sky := Sky.new()
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/sky.gdshader")
+	if ResourceLoader.exists("res://textures/park.hdr"):
+		sky_mat.set_shader_parameter("park_light",load("res://textures/park.hdr"))
+		sky_mat.set_shader_parameter("use_park",true)
 	sky.sky_material = sky_mat
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size=Sky.RADIANCE_SIZE_128
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_color = Color(0.74,0.83,0.97)
 	environment.ambient_light_sky_contribution=0.45
 	environment.ambient_light_energy = 0.72
@@ -951,3 +955,36 @@ func shrub(parent:Node3D,p:Vector3,size_factor:float) -> void:
 	foliage.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(foliage)
 	foliage_batches.append(foliage)
+
+func _meadow() -> void:
+	if not ResourceLoader.exists("res://meadow/grass.gltf"): return
+	var asset:PackedScene=load("res://meadow/grass.gltf")
+	var sample:=asset.instantiate()
+	var clusters:=0
+	for child in sample.find_children("*","MeshInstance3D",true,false):
+		var src:=child as MeshInstance3D
+		if src.mesh==null or clusters>=2: continue
+		var bounds:=src.mesh.get_aabb()
+		var height:=maxf(.001,bounds.size.y)
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=src.mesh
+		mm.instance_count=72
+		for i in range(72):
+			var side:=1.0 if i%2==0 else -1.0
+			var p:=Vector3(side*6.92,0,9.0+float(i%24)*.73)
+			if i>=24: p=Vector3(74+side*(2.5+float(i%7)*.54),0,-60.8+float(i%13)*.32)
+			if i>=48: p=Vector3(73+side*7.5,0,66.0+float(i%24)*.61)
+			var scale_value:float=(.19+.13*absf(sin(i*1.41)))/height
+			var basis:=Basis(Vector3.UP,i*2.4).scaled(Vector3.ONE*scale_value)
+			var base_point:=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+			mm.set_instance_transform(i,Transform3D(basis,p-basis*base_point))
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=mm
+		group.visibility_range_end=34
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(group)
+		foliage_batches.append(group)
+		clusters+=1
+	sample.free()
+	print("GRASS_INSTANCES_OK ",clusters*72)

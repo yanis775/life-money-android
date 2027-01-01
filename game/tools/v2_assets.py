@@ -1,0 +1,94 @@
+"""Build the V2 asset pack in CI. Only data is fetched, no third-party code."""
+import io,json,re,urllib.request,urllib.parse,time
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image
+import numpy as np
+root=Path(__file__).resolve().parents[1]
+tex=root/'textures'
+def get(url):
+    assert urllib.parse.urlparse(url).hostname in ['api.polyhaven.com','dl.polyhaven.org','raw.githubusercontent.com']
+    for n in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'LifeMoney-Android/2.0 (github.com/yanis775/life-money-android)'}),timeout=26) as f:
+                return f.read(55000000)
+        except Exception:
+            if n==2:raise
+            time.sleep(2)
+def surface(job):
+    key,asset,res=job
+    base=f'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/{res}/{asset}/{asset}_'
+    def read(channel):
+        data=get(base+channel+'_'+res+'.jpg')
+        return Image.open(io.BytesIO(data)).convert('RGB')
+    color=read('diff')
+    normal=read('nor_gl')
+    rough=read('rough').convert('L')
+    try: ao=read('ao').convert('L')
+    except Exception:ao=Image.new('L',color.size,255)
+    orm=Image.merge('RGB',(ao,rough,Image.new('L',color.size,0)))
+    for suffix,img in [('albedo',color),('normal',normal),('orm',orm)]:
+        img.save(tex/f'{key}_{suffix}.png',compress_level=2)
+    print('SCAN_OK',key,asset,color.size,flush=True)
+def panorama():
+    data=get('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/palermo_park_1k.hdr')
+    assert data.startswith(b'#?')
+    (tex/'park.hdr').write_bytes(data)
+    print('HDR_OK',len(data))
+def grass():
+    model='grass_medium_01'
+    meta=json.loads(get('https://api.polyhaven.com/files/'+model))
+    spec=meta['gltf']['1k']['gltf']
+    doc=json.loads(get(spec['url']))
+    folder=root/'meadow'
+    folder.mkdir(exist_ok=True)
+    for item in doc.get('buffers',[])+doc.get('images',[]):
+        name=item['uri']
+        if name.startswith('data:'):continue
+        assert name.endswith(('.bin','.png','.jpg','.jpeg')) and '..' not in name
+        url=urllib.parse.urljoin(spec['url'],name)
+        if name in spec.get('include',{}): url=spec['include'][name]['url']
+        dest=folder/Path(name).name
+        dest.write_bytes(get(url))
+        item['uri']=dest.name
+    (folder/'grass.gltf').write_text(json.dumps(doc))
+    print('MEADOW_OK',len(doc['meshes']))
+def motion():
+    data=get('https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/007/07_01.bvh').decode()
+    hierarchy,frames=data.split('MOTION')
+    names=[]
+    for line in hierarchy.splitlines():
+        toks=line.strip().split()
+        if not toks:continue
+        if toks[0] in ('ROOT','JOINT'):joint=toks[1].lower()
+        if toks[0]=='CHANNELS':names.extend(joint+'.'+c.lower() for c in toks[2:])
+    values=np.loadtxt(io.StringIO(frames.strip().split('\n',2)[2]))
+    def curve(*options):
+        for name in options:
+            if name+'.xrotation' in names:
+                return np.unwrap(np.deg2rad(values[:,names.index(name+'.xrotation')]))
+        raise ValueError(names[:32])
+    thigh=curve('leftupleg','lfemur','leftthigh')
+    shin=curve('leftleg','ltibia','leftshin')
+    assert np.isfinite(thigh).all() and np.isfinite(shin).all()
+    # Find two mid-swing crossings to extract one seamless stride.
+    mid=np.median(thigh)
+    crossings=np.where((thigh[1:]>mid)&(thigh[:-1]<=mid))[0]
+    pairs=[(a,b) for a,b in zip(crossings,crossings[1:]) if b-a>35]
+    a,b=pairs[len(pairs)//2]
+    def normalize(x):
+        x=x[a:b]
+        return (x-x.min())/max(.001,np.ptp(x))
+    leg=normalize(thigh)*2-1
+    knee=normalize(abs(shin))
+    coords=np.stack([leg,knee],axis=1)
+    out=np.array([np.interp(np.arange(64)*len(leg)/64,np.arange(len(leg)),v,period=len(leg)) for v in coords.T]).T
+    (root/'scripts'/'stride.gd').write_text('extends RefCounted\nconst DATA = '+json.dumps(out.round(5).tolist())+'\n')
+    print('MOCAP_OK',a,b)
+def attempt(job):
+    try:
+        if callable(job):job()
+        else:surface(job)
+    except Exception as e:print('ASSET_MISSING',str(job),repr(e),flush=True)
+with ThreadPoolExecutor(4) as pool:
+    list(pool.map(attempt,[motion,panorama,grass,('grass','leafy_grass','2k'),('brick','red_brick','4k'),('bark','bark_brown_01','2k'),('concrete','concrete_wall_004','2k')]))

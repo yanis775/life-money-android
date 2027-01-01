@@ -32,9 +32,22 @@ func _run() -> void:
 	var yaw: float=game.camera_yaw
 	var pitch: float=game.camera_pitch
 	touch(0,right,true)
+	drag(0,right+Vector2(0,-65))
+	for i in range(37): await physics_frame
+	if game.camera_pitch>=0 or -game.camera.global_basis.z.y<=0 or absf(game.camera_yaw-yaw)>.001:
+		push_error("Camera did not look up")
+		quit(1)
+		return
+	drag(0,right+Vector2(0,65))
+	for i in range(38): await physics_frame
+	if game.camera_pitch<.25 or -game.camera.global_basis.z.y>=0:
+		push_error("Camera did not look down")
+		quit(1)
+		return
+	print("VERTICAL_OK right up looks above horizon, right down looks down")
 	drag(0,right+Vector2(50,-34))
 	for i in range(7): await physics_frame
-	if absf(game.player.position.x-initial.x)>.001 or absf(game.player.position.z-initial.z)>.001 or absf(angle_difference(yaw,game.camera_yaw))<.03 or absf(game.camera_pitch-pitch)<.01:
+	if absf(game.player.position.x-initial.x)>.001 or absf(game.player.position.z-initial.z)>.001 or absf(angle_difference(yaw,game.camera_yaw))<.03 or game.camera_pitch>=pitch+.08:
 		push_error("Right stick must only orbit")
 		quit(1)
 		return

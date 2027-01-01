@@ -1,9 +1,5 @@
-# LIFE MONEY — Android
+# LIFE MONEY Android — 2.0
 
-Simulation de vie et d'investissement en monde ouvert original. Version 1.7 — déplacement relatif à la caméra en continu, marche articulée, façades et végétation enrichies. Historique : version 1.5 — 4K fixe (3840 × 2160) ou Fluidité (900p à 2160p) avec plafond de 60 FPS, compteur et résolution affichée. Effets de pluie, carrosseries lissées et ombres de contact. Le débit réel dépend de l’appareil. Historique : version 1.4 — mode 4K à activer dans les réglages pour chaque session (rendu 3D 3840 × 2160, 30 FPS max), textures 2K sur route et brique, feuillage, vitrages et tenue détaillés. Version 1.3 : reflets planaires du bassin, faisceaux locaux, étalonnage colorimétrique, vernis et aluminium texturés, éclairage nocturne et détails routiers instanciés. Base 1.2 : carte 300 × 300 m, nouveau rendu Vulkan Mobile, textures PBR générées, effets météo, caméra indépendante au second joystick, véhicules et garages préservés.
+Gauche pour marcher, droite pour regarder (haut vers le ciel, bas vers le sol). Modes 4K et Fluidité dans le téléphone. Voir Actions pour l’APK de test.
 
-## Installer
-
-Dans Actions, ouvrir la dernière compilation réussie puis télécharger l'artefact LIFE-MONEY-APK et extraire LIFE_MONEY.apk. APK de test signée. Les tests automatiques vérifient les véhicules, la scène et les commandes; performances à valider sur téléphone.
-
-Sources Godot 4.4.1 dans game/.
+Crédits des données importées par tools/v2_assets.py : Poly Haven (CC0), Leafy Grass, Red Brick, Bark Brown 01, Concrete Wall 004, Palermo Park, Grass Medium 01. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. CMU Graphics Lab, 07_01, conversion BVH par Bruce Hahne, miroir una-dinosauria/cmu-mocap.

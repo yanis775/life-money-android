@@ -1,5 +1,7 @@
 shader_type sky;
 render_mode use_half_res_pass, disable_fog;
+uniform sampler2D park_light : source_color, filter_linear, repeat_enable;
+uniform bool use_park=false;
 uniform float daylight : hint_range(0.0,1.0) = 1.0;
 uniform float cloudiness : hint_range(0.0,1.0) = .25;
 uniform float cloud_quality : hint_range(0.0,1.0) = 1.0;
@@ -89,7 +91,9 @@ void sky() {
 		vec3 base=atmosphere(ray);
 		if(AT_CUBEMAP_PASS) {
 			// Reflect the principal sky illumination without expensive cloud marching.
-			COLOR=base;
+			vec2 coords=vec2(atan(ray.x,-ray.z)/6.2831853+.5,acos(clamp(ray.y,-1.0,1.0))/3.14159265);
+			vec3 radiance=min(texture(park_light,coords).rgb,vec3(3.2));
+			COLOR=use_park ? mix(base,radiance,.48*daylight*(1.0-cloudiness*.6)) : base;
 		} else {
 			COLOR=mix(base,HALF_RES_COLOR.rgb,HALF_RES_COLOR.a);
 		}

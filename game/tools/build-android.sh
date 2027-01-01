@@ -53,6 +53,7 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEY"
 export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
 python3 "$PROJECT/tools/generate_textures.py" | tee "$OUTPUT/materials.log"
+python3 "$PROJECT/tools/v2_assets.py" | tee -a "$OUTPUT/materials.log"
 "$EDITOR" --headless --path "$PROJECT" --editor --import 2>&1 | tee "$OUTPUT/import.log"
 if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$OUTPUT/import.log"; then
   echo "Erreur GDScript dans le projet. Consultez import.log." >&2
@@ -63,6 +64,7 @@ XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script
 grep -q "FLEET_TESTS_OK" "$OUTPUT/fleet-test.log"
 mkdir -p "$WORK/smoke-data"
 XDG_DATA_HOME="$WORK/smoke-data" timeout 60s "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_city.gd 2>&1 | tee "$OUTPUT/city-test.log"
+grep -q "VERTICAL_OK" "$OUTPUT/city-test.log"
 grep -q "STEERING_OK" "$OUTPUT/city-test.log"
 grep -q "TOUCH_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
@@ -75,7 +77,7 @@ fi
 if command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd* >/dev/null 2>&1; then
   set +e
   mkdir -p "$WORK/render-data"
-  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 300s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
+  VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*' -print -quit)" XDG_DATA_HOME="$WORK/render-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 520s xvfb-run -a "$EDITOR" --path "$PROJECT" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x360 --script res://tools/check_city.gd -- capture "$OUTPUT/city-preview.png" > "$OUTPUT/visual-test.log" 2>&1
   render_status=$?
   set -e
   if grep -Ei "SHADER ERROR|Shader compilation failed|SCRIPT ERROR|Parse Error" "$OUTPUT/visual-test.log"; then

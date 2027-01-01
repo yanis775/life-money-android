@@ -3,7 +3,7 @@ Jeu de simulation original en français, pour téléphone Android en paysage.
 Le projet est construit en GDScript pour Godot 4.4.1. Il ne contient pas de musique, d'assets commerciaux, de publicité, d'achat intégré ni de compte.
 
 ## Jouer
-- Deux joysticks multitouch : gauche pour se déplacer, droite pour orienter la caméra dans les deux axes. Les deux fonctionnent simultanément; la direction suit la caméra sans relâcher le joystick gauche.
+- Deux joysticks multitouch : gauche pour se déplacer, droite pour orienter la caméra dans les deux axes. Les deux fonctionnent simultanément; le glissement de la zone centrale reste disponible.
 - À droite : Interagir, Voiture; approche les repères colorés.
 - Le téléphone donne accès aux missions, à la bourse, aux propriétés, au garage, à la progression et aux paramètres.
 - 5 missions : tondre 12 parcelles en marchant, assembler 4 pièces avec une jauge, laver une voiture, livrer un colis, déplacer 3 cartons.

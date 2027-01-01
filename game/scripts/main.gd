@@ -68,6 +68,7 @@ var blur_mat: ShaderMaterial
 var knees: Array[Node3D]=[]
 var elbows: Array[Node3D]=[]
 var gait:=0.0
+var walk_cycle:Array=preload("res://scripts/stride.gd").DATA
 var uhd_view: SubViewport
 var uhd_screen: TextureRect
 var perf_label: Label
@@ -124,11 +125,10 @@ func _build_player() -> void:
 	var shoes := town.material(Color(0.10,0.10,0.11),0.88)
 	_jacket(shirt,shoes)
 	town.sphere(person,Vector3(0,1.74,.073),Vector3(.277,.249,.19),shoes)
-	town.sphere(person,Vector3(0,1.619,-.068),Vector3(.18,.116,.14),skin)
 	town.sphere(person,Vector3(0,1.627,-.139),Vector3(.07,.009,.009),town.material(Color(.35,.15,.105),.8))
 	town.sphere(person,Vector3(0,.92,0),Vector3(.42,.30,.29),pants)
 	town.cylinder(person,Vector3(0,1.53,0),.085,.15,skin)
-	town.sphere(person,Vector3(0,1.70,0),Vector3(.28,.35,.29),skin)
+	_sculpt_head(skin,shoes)
 	town.sphere(person,Vector3(0,1.67,-.143),Vector3(.075,.086,.073),skin)
 	town.sphere(person,Vector3(0,1.82,.018),Vector3(.29,.145,.29),shoes)
 	for x in [-.103,.103]:
@@ -304,7 +304,7 @@ func _physics_process(delta: float) -> void:
 	if modal_kind=="":
 		turn=look_pad.axis
 		camera_yaw=fposmod(camera_yaw-turn.x*delta*2.7,TAU)
-		camera_pitch=clampf(camera_pitch-turn.y*delta*1.3,0.10,1.02)
+		camera_pitch=clampf(camera_pitch+turn.y*delta*1.3,-.31,1.10)
 	var movement := Vector2.ZERO
 	if modal_kind=="":
 		movement = joystick.axis
@@ -350,9 +350,17 @@ func _physics_process(delta: float) -> void:
 		gait=fposmod(gait+delta*(5.2+pace*1.38),TAU)
 		for i in range(2):
 			var phase:=gait+i*PI
-			var stride:=sin(phase)*amount
+			var swing:=sin(phase)
+			var bend:=pow(maxf(0,cos(phase)),2.0)
+			if walk_cycle.size()==64:
+				var pos:=fposmod(phase,TAU)*64.0/TAU
+				var sample_a:Array=walk_cycle[int(pos)]
+				var sample_b:Array=walk_cycle[(int(pos)+1)%64]
+				swing=lerpf(sample_a[0],sample_b[0],pos-floorf(pos))
+				bend=lerpf(sample_a[1],sample_b[1],pos-floorf(pos))
+			var stride:=swing*amount
 			limbs[i].rotation.x=.1+stride*.57
-			knees[i].rotation.x=-.16-amount*.85*pow(maxf(0,cos(phase)),2.0)
+			knees[i].rotation.x=-.16-amount*.85*bend
 			limbs[i+2].rotation.x=-.13-stride*.46
 			elbows[i].rotation.x=.26+amount*.48+.14*stride
 		person.position.y=.018+amount*(.018-.028*cos(2.0*gait))
@@ -362,6 +370,9 @@ func _physics_process(delta: float) -> void:
 	var target := player.global_position+Vector3(0,1.3,0)
 	var distance := 6.5 if not drive_mode else 9.0
 	var offset := Vector3(0,sin(camera_pitch)*distance,cos(camera_pitch)*distance).rotated(Vector3.UP,camera_yaw)
+	# Keep the orbit clear of the pavement, then pitch the view above the horizon.
+	var lift:=maxf(0.0,.62-target.y-offset.y)
+	offset.y+=lift
 	var query := PhysicsRayQueryParameters3D.create(target,target+offset)
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -369,7 +380,7 @@ func _physics_process(delta: float) -> void:
 	if not hit.is_empty():
 		desired = hit.position + hit.normal*0.45
 	camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
-	camera.look_at(target)
+	camera.look_at(target+Vector3.UP*lift)
 	town.optics.sync(camera,econ.quality)
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
@@ -1230,3 +1241,46 @@ func _jacket(cloth:Material,trim:Material) -> void:
 	person.add_child(jacket)
 	town.cylinder(person,Vector3(0,1.505,0),.106,.084,cloth)
 	town.box(person,Vector3(0,1.405,-.146),Vector3(.016,.047,.01),town.mats.metal)
+
+func _sculpt_head(skin:Material,hair:Material) -> void:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections: Array[Vector4]=[Vector4(1.553,.021,.036,-.072),Vector4(1.573,.069,.083,-.045),Vector4(1.61,.105,.118,-.017),Vector4(1.658,.128,.139,0),Vector4(1.687,.136,.142,.003),Vector4(1.722,.135,.138,.005),Vector4(1.753,.137,.146,.003),Vector4(1.795,.131,.14,.006),Vector4(1.84,.113,.11,.012),Vector4(1.86,.015,.022,.01)]
+	for i in range(sections.size()-1):
+		var r:=sections[i]
+		var q:=sections[i+1]
+		for k in range(40):
+			var u:=float(k)*TAU/40
+			var v:=float(k+1)*TAU/40
+			var a:=Vector3(cos(u)*r.y,r.x,sin(u)*r.z+r.w)
+			var b:=Vector3(cos(v)*r.y,r.x,sin(v)*r.z+r.w)
+			var c:=Vector3(cos(u)*q.y,q.x,sin(u)*q.z+q.w)
+			var d:=Vector3(cos(v)*q.y,q.x,sin(v)*q.z+q.w)
+			for vertex in [a,b,c,b,d,c]:
+				st.add_vertex(vertex)
+	st.index()
+	st.generate_normals()
+	var face:=MeshInstance3D.new()
+	face.mesh=st.commit()
+	face.material_override=skin
+	person.add_child(face)
+	var locks:Array[Transform3D]=[]
+	for i in range(54):
+		var theta:=i*2.39996
+		var h:=float(i)/54.0
+		var radius:=sqrt(1.0-h*h)
+		var pos:=Vector3(.128*cos(theta)*radius,1.797+.082*h,.021+.127*sin(theta)*radius)
+		locks.append(Transform3D(Basis(Vector3.UP,theta).scaled(Vector3(.039,.039,.068)),pos))
+	var curls:=MultiMesh.new()
+	curls.transform_format=MultiMesh.TRANSFORM_3D
+	var strand:=SphereMesh.new()
+	strand.radial_segments=8
+	strand.rings=4
+	strand.material=hair
+	curls.mesh=strand
+	curls.instance_count=locks.size()
+	for i in range(locks.size()): curls.set_instance_transform(i,locks[i])
+	var cut:=MultiMeshInstance3D.new()
+	cut.multimesh=curls
+	cut.visibility_range_end=12
+	person.add_child(cut)
