@@ -1,0 +1,60 @@
+name: Surfaces photographiques Rivage
+on:
+  push:
+    branches: [unity-android]
+    paths: ['.github/workflows/rivage-materials.yml']
+permissions:
+  contents: write
+jobs:
+  surfaces:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install pillow numpy
+      - name: Préparer les textures CC0
+        run: |
+          cd Unity/Assets/Resources/Surfaces
+          python3 - <<'PY'
+          from PIL import Image,ImageEnhance
+          from concurrent.futures import ThreadPoolExecutor
+          import numpy as np,urllib.request,io,time
+          from pathlib import Path
+          def scan(pair):
+              key,asset=pair
+              def read(channel,res='2k'):
+                  url=f'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/{res}/{asset}/{asset}_{channel}_{res}.jpg'
+                  for i in range(3):
+                      try:
+                          with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rivage-Android/3.2 (github.com/yanis775/life-money-android)'}),timeout=45) as f:
+                              img=Image.open(io.BytesIO(f.read(45000000)))
+                              assert img.format=='JPEG' and img.size==(int(res[0])*1024,)*2
+                              return img.convert("RGB")
+                      except Exception:
+                          if i==2:raise
+                          time.sleep(2)
+              color=read('diff','4k' if key=='grass' else '2k')
+              if key=='grass':
+                  for y in range(0,4096,128):
+                      px=np.array(color.crop((0,y,4096,y+128)),dtype=np.float32)
+                      r,g,b=px.transpose(2,0,1)
+                      dry=np.clip((r-.89*g)/28,0,1)
+                      lum=.3*r+.59*g+.11*b
+                      for ch,gain in [(r,.87),(g,1.12),(b,.58)]:ch+=dry*(gain*lum-ch)
+                      color.paste(Image.fromarray(px.clip(0,255).astype('uint8')),(0,y))
+              normal=read('nor_gl')
+              rough=read('rough').convert('L')
+              try:ao=read('ao').convert('L')
+              except Exception:ao=Image.new('L',rough.size,255)
+              for suffix,img in [('albedo',color),('normal',normal),('orm',Image.merge('RGB',(ao,rough,Image.new('L',rough.size,0))))]:
+                  img.save(f'{key}_{suffix}.png',compress_level=4)
+              print('SURFACE_OK',key,color.size,flush=True)
+          jobs=dict(grass='leafy_grass',brick='red_brick',plaster='white_rough_plaster',roof='clay_roof_tiles',bark='bark_brown_01',concrete='concrete_wall_004')
+          with ThreadPoolExecutor(3) as pool:list(pool.map(scan,jobs.items()))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Intégrer les surfaces Poly Haven en 2K et la pelouse en 4K"
+            git push origin HEAD:refs/heads/unity-android
+          fi
