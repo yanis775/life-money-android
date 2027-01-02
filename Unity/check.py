@@ -57,4 +57,4 @@ for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
 game=(assets/'RivageDemo.cs').read_text()
 assert 'GameObject.CreatePrimitive' not in game
 assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
-print('Rivage 3.1.1 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+print('Rivage 3.1.2 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')

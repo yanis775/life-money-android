@@ -1,5 +1,6 @@
 Shader "LifeMoney/Architecture" {
     Properties {
+        _Surface ("Surface",Float)=0
         _Tint ("Teinte",Color)=(1,1,1,1)
         _MainTex ("Couleur",2D)="white"{}
         _NormalMap ("Relief OpenGL",2D)="bump"{}
@@ -19,9 +20,17 @@ Shader "LifeMoney/Architecture" {
         sampler2D _MainTex, _Packed, _NormalMap;
         float _Scale,_Mapped,_Metal,_Rough,_Glow;
         fixed4 _Tint;
+        float _Surface;
+        float4 _RivageClimate;
         struct Input { float3 pos; float3 face; };
         void vert(inout appdata_full v,out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input,o);
+            if(_Surface==1){
+                float3 p=v.vertex.xyz;
+                float shape=sin(p.x*7+p.y*5)*cos(p.z*8-p.y*4);
+                v.vertex.xyz+=v.normal*(shape*.095);
+                v.vertex.x+=.027*sin(_Time.y*1.6+p.z+p.y*1.5);
+            }
             o.pos=v.vertex.xyz;
             o.face=v.normal;
             float3 up=abs(v.normal.y)>.9?float3(0,0,1):float3(0,1,0);
@@ -40,13 +49,41 @@ Shader "LifeMoney/Architecture" {
                 weights/=max(dot(weights,float3(1,1,1)),.0001);
                 float3 p=i.pos*_Scale;
                 o.Albedo*=mapped(_MainTex,p,weights);
+                if(_Mapped>1.5){
+                    float sun=saturate(i.face.y*.52+.48);
+                    o.Albedo*=.57+.56*sun;
+                    o.Smoothness=.16;
+                    o.Emission=o.Albedo*.045*sun;
+                    o.Alpha=1;
+                    return;
+                }
                 float3 orm=mapped(_Packed,p,weights);
                 o.Occlusion=orm.r;
                 o.Smoothness=1-orm.g;
                 float2 bump=(mapped(_NormalMap,p,weights).xy*2-1)*.62;
                 o.Normal=normalize(float3(bump,1));
             }
-            o.Emission=o.Albedo*_Glow;
+            float wet=_RivageClimate.x;
+            float day=_RivageClimate.y;
+            float3 p0=i.pos;
+            if(_Surface==2){
+                float3 detail=tex2D(_MainTex,p0.xz*.067+float2(.33,.68)).rgb;
+                o.Albedo*=lerp(.81,1.26,saturate(detail.g*2.5));
+                o.Smoothness=min(o.Smoothness,.32)+.08*wet;
+            }
+            if(_Surface==3){
+                float puddle=smoothstep(.26,.64,tex2D(_Packed,p0.xz*.087).g)*wet;
+                o.Albedo*=1-.32*wet;
+                o.Smoothness=lerp(o.Smoothness,.88,.36*wet+.58*puddle);
+            }
+            if(_Surface==4){o.Metallic=.63;o.Smoothness=.94;o.Albedo*=.68;}
+            if(_Surface==5){o.Metallic=.64;o.Smoothness=.92;}
+            if(_Surface==6){
+                float wave=sin(p0.x*6+p0.z*3+_Time.y);
+                o.Normal=normalize(float3(.06*wave,.075*cos(p0.z*8-_Time.y),1));
+                o.Smoothness=.94;
+            }
+            o.Emission=o.Albedo*_Glow*(_Surface==7?lerp(2.6,.14,day):1);
             o.Alpha=1;
         }
         ENDCG

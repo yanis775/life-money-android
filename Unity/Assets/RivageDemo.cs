@@ -36,6 +36,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         if(!ready)yield break;
         // The player, controls and normal camera work before optional rendering starts.
         yield return null;
+        Optional("Feuillage",RivageCity.DetailLeaves);
         Optional("Mini-carte",CaptureMap);
         yield return null;
         Optional("Habitants",Populate);
@@ -289,6 +290,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
             else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Mathf.Min(2160,Screen.height),pixels+180));
         }
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
+        Lighting(light);
         RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
         RenderSettings.sun.intensity=Inside?.06f:light*(1.22f-.29f*d.weather);
         RenderSettings.ambientIntensity=.28f+.72f*light;

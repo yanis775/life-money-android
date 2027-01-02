@@ -17,7 +17,13 @@ public static class RivageCity
     [Serializable] public class Catalogue { public Entry[] sets; }
     static string folder;
     static readonly Dictionary<string,Material> materials=new Dictionary<string,Material>();
-    static int sequence;
+    public static void DetailLeaves(){
+        var tile=RivageLeaves.Create();
+        foreach(var m in materials.Values)if(m.name=="canopy"){
+            m.SetTexture("_MainTex",tile);m.SetFloat("_Mapped",2);
+            m.SetFloat("_Scale",.61f);m.SetColor("_Tint",Color.white);
+        }
+    }
 
     static Vector3 Vec(BinaryReader r) => new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
     static Vector4 Column(Vector3 v,float w) => new Vector4(v.x,v.y,-v.z,w);
@@ -41,6 +47,7 @@ public static class RivageCity
         m.SetColor("_Tint",c);
         m.SetFloat("_Metal",metal);
         m.SetFloat("_Rough",rough);
+        m.SetFloat("_Surface",label=="canopy"?1:label=="grass"||label=="long_grass"?2:label=="asphalt"?3:label=="glazing"||label=="glass"?4:label=="lacquer"?5:label=="water"?6:label=="window_glow"?7:0);
         string map=Map(label);
         var albedo=Resources.Load<Texture2D>(Surfaces+map+"_albedo");
         if(albedo) {
