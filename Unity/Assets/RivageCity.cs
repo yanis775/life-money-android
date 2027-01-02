@@ -79,12 +79,14 @@ public static class RivageCity
             child.transform.SetParent(parent,false);
             child.AddComponent<MeshFilter>().sharedMesh=mesh;
             child.AddComponent<MeshRenderer>().sharedMaterial=mat;
-            if(mat.name=="cream"||mat.name=="brick"||mat.name=="concrete"||mat.name=="wood"||mat.name=="glass")
+            if(parent.name=="Rivage" && (mat.name=="cream"||mat.name=="brick"||mat.name=="concrete"||mat.name=="wood"||mat.name=="glass"||mat.name=="teal"||mat.name=="glazing"))
                 child.AddComponent<MeshCollider>().sharedMesh=mesh;
         }
     }
     class Shape {public Vector3[] p,n; public int[] f;}
-    public static GameObject BuildAsset(Entry e) {
+    public static GameObject BuildAsset(Entry e,List<Vector3> drawers=null) {
+        bool interior=e.id.StartsWith("Logement");
+        var go=new GameObject(e.title);
         var shapes=new List<Shape>();
         var groups=new Dictionary<string,Batch>();
         int total=0;
@@ -112,6 +114,16 @@ public static class RivageCity
                 for(int i=0;i<instances;i++) {
                     var x=Vec(r); var y=Vec(r); var z=Vec(r); var at=Vec(r);
                     var tr=new Matrix4x4(Column(x,0),Column(y,0),Column(z,0),Column(at,1));
+                    if(interior && (label=="wood"||label=="cream"||label=="brick"||label=="teal")){
+                        var bounds=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);
+                        foreach(var p in shape.p)bounds.Encapsulate(tr.MultiplyPoint3x4(p));
+                        Vector3 size=bounds.size;
+                        if(Mathf.Abs(size.y-.86f)<.01f&&Mathf.Abs(size.x-1.08f)<.01f)
+                            drawers.Add(bounds.center-Vector3.up*.43f);
+                        if(size.y>.3f || size.y>.19f&&size.x>2 && size.z>2){
+                            var box=go.AddComponent<BoxCollider>();box.center=bounds.center;box.size=size;
+                        }
+                    }
                     string cell=e.id=="Ville"?Mathf.RoundToInt(at.x/48)+"_"+Mathf.RoundToInt(at.z/48):"";
                     string key=label+"_"+cell+"_"+material.GetInstanceID();
                     if(!groups.TryGetValue(key,out var batch))groups[key]=batch=new Batch {mat=material};
@@ -120,9 +132,13 @@ public static class RivageCity
             }
         }
         if(total!=e.count) throw new InvalidDataException(e.id);
-        var go=new GameObject(e.title);
         foreach(var pair in groups)pair.Value.Save(go.transform,pair.Key);
         if(e.id.StartsWith("Logement")) {
+            var ramp=new GameObject("Escalier");
+            ramp.transform.SetParent(go.transform,false);
+            ramp.transform.localRotation=Quaternion.Euler(-26.565f,0,0);
+            ramp.transform.localPosition=new Vector3(int.Parse(e.id.Substring("Logement".Length))%2==0?6.4f:-6.4f,1.8f,0)-ramp.transform.up*.10f;
+            ramp.AddComponent<BoxCollider>().size=new Vector3(2.78f,.2f,8.05f);
             for(int level=0;level<2;level++) {
                 foreach(float z in new[]{-3.5f,3.5f}) {
                     var lamp=new GameObject("Plafonnier").AddComponent<Light>();

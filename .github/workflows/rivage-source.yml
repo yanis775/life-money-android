@@ -1,0 +1,39 @@
+name: Vérifier les sources de Rivage sans Unity
+on:
+  push:
+    branches: [unity-android]
+    paths: ['Unity/**', '.github/workflows/rivage-source.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lire les modèles et vérifier les emplacements interactifs
+        run: python3 Unity/check.py
+      - name: Vérifier la syntaxe C# avec Roslyn
+        shell: bash
+        run: |
+          set -eu
+          dotnet new console -o "$RUNNER_TEMP/parse" --no-restore
+          cd "$RUNNER_TEMP/parse"
+          sdk="$(dotnet --list-sdks | tail -1 | awk '{gsub(/[][]/,"",$2); print $2"/"$1"/Roslyn/bincore"}')"
+          sed -i "s|</Project>|<ItemGroup><Reference Include=\"Microsoft.CodeAnalysis\"><HintPath>$sdk/Microsoft.CodeAnalysis.dll</HintPath></Reference><Reference Include=\"Microsoft.CodeAnalysis.CSharp\"><HintPath>$sdk/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference></ItemGroup></Project>|" parse.csproj
+          cat > Program.cs <<'CS'
+          using Microsoft.CodeAnalysis;
+          using Microsoft.CodeAnalysis.CSharp;
+          var files=Directory.GetFiles(args[0],"*.cs",SearchOption.AllDirectories);
+          var trees=files.Select(p=>CSharpSyntaxTree.ParseText(File.ReadAllText(p),new CSharpParseOptions(LanguageVersion.CSharp9),p)).ToArray();
+          var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p));
+          var assembly=CSharpCompilation.Create("Rivage",trees,refs,new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+          var errors=assembly.GetDiagnostics().Where(d=>d.Severity==DiagnosticSeverity.Error).ToArray();
+          foreach(var e in errors.Where(d=>!new[]{"CS0246","CS0103","CS1061","CS0012","CS0029","CS1503","CS0234","CS0117","CS0019","CS0023","CS8130","CS0428","CS1950","CS8131","CS0173","CS1662","CS1729","CS0119"}.Contains(d.Id))) Console.WriteLine(e);
+          var syntax=trees.SelectMany(t=>t.GetDiagnostics()).Where(d=>d.Severity==DiagnosticSeverity.Error).ToArray();
+          foreach(var e in syntax)Console.WriteLine(e);
+          Console.WriteLine($"{trees.Length} fichiers, {syntax.Length} erreurs de syntaxe. Pas de référence Unity.");
+          return syntax.Length==0 && trees.Length>=10 ? 0 : 1;
+          CS
+          dotnet run -- "$GITHUB_WORKSPACE/Unity/Assets"

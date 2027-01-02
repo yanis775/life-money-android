@@ -6,13 +6,13 @@ PlayerSettings:
   serializedVersion: 26
   productGUID: b12d3325eaa848eb985cc6be47ebe59c
   companyName: Rivage
-  productName: Life Money Unity Test
+  productName: LIFE MONEY
   defaultScreenOrientation: 3
-  bundleVersion: 0.1.0
+  bundleVersion: 3.1.0
   applicationIdentifier:
     Android: com.rivage.lifemoney.unitytest
   overrideDefaultApplicationIdentifier: 1
-  AndroidBundleVersionCode: 1
+  AndroidBundleVersionCode: 31
   AndroidMinSdkVersion: 26
   AndroidTargetSdkVersion: 0
   AndroidTargetArchitectures: 2

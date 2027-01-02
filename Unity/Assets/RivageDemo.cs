@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public sealed class RivageDemo : MonoBehaviour {
+public sealed partial class RivageDemo : MonoBehaviour {
     CharacterController body;
     Camera view;
     Vector2 move,look,a,b;
@@ -15,7 +15,7 @@ public sealed class RivageDemo : MonoBehaviour {
             new GameObject("Life Money").AddComponent<RivageDemo>();
     }
     void Start(){
-        Application.targetFrameRate=60;
+        LoadCareer();
         Screen.orientation=ScreenOrientation.LandscapeLeft;
         RenderSettings.ambientMode=AmbientMode.Trilight;
         RenderSettings.ambientSkyColor=new Color(.64f,.72f,.81f);
@@ -39,7 +39,7 @@ public sealed class RivageDemo : MonoBehaviour {
         view.farClipPlane=80;
         var city=RivageCity.BuildAsset(new RivageCity.Entry{id="Ville",title="Rivage",count=21614});
         city.transform.position=Vector3.zero;
-        var actor=RivagePlayer.Build();
+        actor=RivagePlayer.Build();actor.layer=2;
         actor.transform.position=new Vector3(0,.1f,-17);
         body=actor.AddComponent<CharacterController>();
         body.center=Vector3.up*.92f;
@@ -48,53 +48,167 @@ public sealed class RivageDemo : MonoBehaviour {
         var ground=new GameObject("Sol").AddComponent<BoxCollider>();
         ground.size=new Vector3(300,.2f,300);
         ground.center=Vector3.down*.02f;
-        QualitySettings.shadowDistance=25;
+        Initialize();
     }
-    void OnApplicationFocus(bool focus){
-        if(!focus){left=right=-1;move=look=Vector2.zero;}
+    bool ready;
+    GameObject actor;
+    Renderer avatar;
+    readonly GameObject[] cars=new GameObject[13];
+    int drive=-1;
+    float speed,phase,effort,gravity,arm=5,carYaw;
+    Light headlights;
+    Texture2D map;
+    RenderTexture scene;
+    Material finish;
+    float rolling=1f/60,adaptTime;
+    int pixels;
+    readonly Color mint=new Color(.27f,.96f,.71f), gold=new Color(1,.74f,.25f), pink=new Color(1,.38f,.62f);
+    GameObject Prop(PrimitiveType shape,Vector3 position,Vector3 size,Color color){
+        var go=GameObject.CreatePrimitive(shape);
+        go.GetComponent<Collider>().enabled=false;
+        go.transform.position=position;go.transform.localScale=size;
+        var mat=new Material(Resources.Load<Shader>("Architecture"));
+        mat.SetColor("_Tint",color);mat.SetFloat("_Glow",shape==PrimitiveType.Cylinder?.6f:.05f);
+        go.GetComponent<Renderer>().sharedMaterial=mat;
+        return go;
     }
-    void Update(){
-        if(!body)return;
-        for(int i=0;i<Input.touchCount;i++){
-            Touch t=Input.GetTouch(i);
-            bool release=t.phase==TouchPhase.Ended || t.phase==TouchPhase.Canceled;
-            if(t.phase==TouchPhase.Began){
-                if(t.position.x<Screen.width*.5f && left<0){left=t.fingerId;a=t.position;}
-                else if(t.position.x>=Screen.width*.5f && right<0){right=t.fingerId;b=t.position;}
-            }
-            if(t.fingerId==left){
-                move=Vector2.ClampMagnitude((t.position-a)/Radius,1);
-                if(release){left=-1;move=Vector2.zero;}
-            } else if(t.fingerId==right){
-                look=Vector2.ClampMagnitude((t.position-b)/Radius,1);
-                if(release){right=-1;look=Vector2.zero;}
+    void Initialize(){
+        avatar=actor.GetComponent<Renderer>();
+        var catalog=JsonUtility.FromJson<RivageCity.Catalogue>(Resources.Load<TextAsset>("RivageData/Index").text);
+        foreach(var entry in catalog.sets){
+            models.Add(entry.id,entry);
+            if(entry.id.StartsWith("Logement"))doors[int.Parse(entry.id.Substring(8))]=new Vector3(entry.x,.10f,entry.z);
+        }
+        doors[4]=fence;doors[5]=nox;
+        for(int i=0;i<12;i++)if(d.owns[i]){
+            cars[i]=Car(i);cars[i].transform.SetPositionAndRotation(d.parking[i],Quaternion.Euler(0,d.angles[i],0));
+        }
+        zone=Prop(PrimitiveType.Cylinder,Vector3.zero,new Vector3(4.5f,.014f,4.5f),gold);
+        parcel=Prop(PrimitiveType.Cube,Vector3.zero,new Vector3(.56f,.44f,.42f),new Color(.74f,.48f,.23f));
+        parcel.transform.SetParent(actor.transform,false);parcel.transform.localPosition=new Vector3(0,1.08f,.42f);
+        parcel.SetActive(false);zone.SetActive(false);
+        headlights=new GameObject("Phares").AddComponent<Light>();
+        headlights.type=LightType.Spot;headlights.spotAngle=72;headlights.range=23;headlights.intensity=4;headlights.enabled=false;
+        finish=new Material(Resources.Load<Shader>("RivageFinish"));
+        view.gameObject.AddComponent<RivageDisplay>().effect=finish;
+        CaptureMap();Quality();ready=true;
+    }
+    void CaptureMap(){
+        bool fog=RenderSettings.fog;RenderSettings.fog=false;
+        var cam=new GameObject("Atlas").AddComponent<Camera>();cam.enabled=false;
+        cam.orthographic=true;cam.orthographicSize=155;
+        cam.transform.SetPositionAndRotation(Vector3.up*260,Quaternion.Euler(90,0,0));
+        cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color(.1f,.2f,.25f);
+        var rt=RenderTexture.GetTemporary(768,768,24);
+        var old=RenderTexture.active;cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+        map=new Texture2D(768,768,TextureFormat.RGB24,false);
+        map.ReadPixels(new Rect(0,0,768,768),0,0);map.Apply(false,true);map.wrapMode=TextureWrapMode.Clamp;
+        RenderTexture.active=old;cam.targetTexture=null;RenderTexture.ReleaseTemporary(rt);Destroy(cam.gameObject);
+        RenderSettings.fog=fog;
+    }
+    void Quality(){
+        Application.targetFrameRate=d.fps;
+        QualitySettings.vSyncCount=0;QualitySettings.shadowDistance=12+9*d.quality;
+        QualitySettings.shadows=d.quality==0?ShadowQuality.Disable:ShadowQuality.All;
+        view.farClipPlane=58+d.quality*22;RenderSettings.fogEndDistance=view.farClipPlane-2;
+        RenderSettings.fogStartDistance=view.farClipPlane*.48f;
+        ResolutionHeight(d.resolution==0?720:d.resolution==1?1080:d.resolution==2?1440:2160);
+    }
+    void ResolutionHeight(int h){
+        int w=Mathf.Min(3840,Mathf.RoundToInt((float)Screen.width*h/Screen.height));
+        h=Mathf.RoundToInt(w*(float)Screen.height/Screen.width);
+        if(scene&&w==scene.width&&h==scene.height)return;
+        if(scene){view.targetTexture=null;scene.Release();Destroy(scene);}
+        scene=new RenderTexture(w,h,24);view.targetTexture=scene;pixels=h;
+    }
+    GameObject Car(int i,bool loan=false){
+        var go=RivageCity.BuildAsset(models["Auto"+i.ToString("00")]);
+        if(loan)foreach(var part in go.GetComponentsInChildren<Renderer>())
+            if(part.sharedMaterial.name=="lacquer")part.material.SetColor("_Tint",new Color(1,.42f,.05f));
+        var hit=go.AddComponent<BoxCollider>();hit.center=Vector3.up*.71f;hit.size=new Vector3(1.65f+.03f*i,1.25f,3.35f+.12f*i);
+        return go;
+    }
+    void Warp(Vector3 p){
+        body.enabled=false;body.transform.position=p;body.enabled=true;gravity=0;arm=.6f;
+    }
+    void ExitCar(){
+        var car=cars[drive];Vector3 outPos=Pos;
+        foreach(var side in new[]{car.transform.right,-car.transform.right,-car.transform.forward,car.transform.forward}){
+            float len=Mathf.Abs(Vector3.Dot(side,car.transform.forward))>.5f?3:1.75f;
+            if(!Physics.SphereCast(Pos+Vector3.up,.36f,side,out _,len,~(1<<2))){outPos+=side*len;break;}
+        }
+        if(outPos==Pos&&drive!=12){Notify("Espace insuffisant pour ouvrir la porte");return;}
+        car.GetComponent<BoxCollider>().enabled=true;
+        drive=-1;speed=0;avatar.enabled=true;body.radius=.33f;Warp(outPos);Save();
+    }
+    void ToggleCar(){
+        if(Inside)return;
+        if(drive>=0){if(Mathf.Abs(speed)<2)ExitCar();else Notify("Arrête la voiture");return;}
+        int nearest=-1;float best=5.6f;
+        for(int i=site==5?12:0;i<13;i++)if(cars[i]&&Dist(cars[i].transform.position)<best){best=Dist(cars[i].transform.position);nearest=i;}
+        if(nearest<0){Notify(site==5?"Rejoins le véhicule prêté ou poursuis à pied":"Approche-toi d’une voiture de ta collection");return;}
+        drive=nearest;var car=cars[drive];car.GetComponent<BoxCollider>().enabled=false;
+        avatar.enabled=false;body.radius=.82f;Warp(car.transform.position);carYaw=yaw=car.transform.eulerAngles.y;
+    }
+    void Locomotion(float dt){
+        yaw+=look.x*145*dt;pitch=Mathf.Clamp(pitch-look.y*90*dt,-14,62);
+        Vector3 velocity;
+        if(drive>=0){
+            int i=drive==12?2:drive;
+            float throttle=drive==12||d.fuel[i]>0?move.y:0;
+            speed=Mathf.MoveTowards(speed,throttle*TOP_SPEED[i]*(throttle<0?.36f:1),dt*(throttle*speed<0?32:ACCELERATION[i]));
+            float turn=move.x*dt*105*Mathf.Clamp(speed/4,-1,1);
+            carYaw+=turn;if(right<0)yaw+=turn;
+            actor.transform.rotation=Quaternion.Euler(0,carYaw,0);
+            velocity=actor.transform.forward*speed;
+            if(Physics.SphereCast(Pos+Vector3.up*.98f,.79f,velocity.normalized,out _,1.06f+velocity.magnitude*dt,~(1<<2)))velocity=Vector3.zero;
+            if(velocity==Vector3.zero)speed=0;
+        }else{
+            velocity=Quaternion.Euler(0,yaw,0)*new Vector3(move.x,0,move.y)*(Inside?4.1f:Carry?3.9f:5.6f);
+            if(velocity.sqrMagnitude>.01f)actor.transform.rotation=Quaternion.Slerp(actor.transform.rotation,Quaternion.LookRotation(velocity),1-Mathf.Exp(-14*dt));
+        }
+        gravity=body.isGrounded?-4:Mathf.Max(-30,gravity-24*dt);
+        Vector3 before=Pos;
+        body.Move((velocity+Vector3.up*gravity)*dt);
+        if(!Inside&&(Mathf.Abs(Pos.x)>146||Mathf.Abs(Pos.z)>146||Pos.y< -1))Warp(Pos.y< -1?P(0,17):new Vector3(Mathf.Clamp(Pos.x,-146,146),Pos.y,Mathf.Clamp(Pos.z,-146,146)));
+        float delta=Vector3.ProjectOnPlane(Pos-before,Vector3.up).magnitude;
+        headlights.enabled=drive>=0&&(d.hour<6.5f||d.hour>18.8f||d.weather==2);
+        if(drive>=0){
+            cars[drive].transform.SetPositionAndRotation(Pos,actor.transform.rotation);
+            headlights.transform.SetPositionAndRotation(Pos+Vector3.up*.8f+actor.transform.forward*1.6f,Quaternion.Euler(6,carYaw,0));
+            if(drive<12){
+                d.parking[drive]=Pos;d.angles[drive]=carYaw;d.fuel[drive]=Mathf.Max(0,d.fuel[drive]-FUEL_RATE[drive]*delta);
             }
         }
+        parcel.SetActive(Carry&&drive<0);
+        effort=Mathf.MoveTowards(effort,Mathf.Clamp01(delta/Mathf.Max(.001f,dt)/5.6f),dt*6);
+        phase+=delta*Mathf.Lerp(4.7f,2.65f,effort);
+        avatar.sharedMaterial.SetVector("_Stride",new Vector4(phase,effort,Carry?1:0,Time.time));
+        var target=Pos+Vector3.up*(drive>=0?1.65f:1.35f);
+        var q=Quaternion.Euler(pitch,yaw,0);var axis=q*Vector3.back;
+        float len=Inside?2.45f:drive>=0?7:5.8f;
+        if(Physics.SphereCast(target,.14f,axis,out RaycastHit hit,len,~(1<<2)))len=Mathf.Max(.24f,hit.distance-.09f);
+        arm=Mathf.Min(len,arm+dt*9);view.transform.SetPositionAndRotation(target+axis*arm,q);
+    }
+    void OnApplicationFocus(bool focus){if(!focus){ResetTouch();Save();}}
+    void ResetTouch(){left=right=-1;move=look=Vector2.zero;}
+    void Update(){
+        if(!ready)return;
+        InputFrame();
         float dt=Mathf.Min(Time.deltaTime,.07f);
-        yaw+=look.x*145*dt;
-        pitch=Mathf.Clamp(pitch-look.y*90*dt,-10,62);
-        var dir=Quaternion.Euler(0,yaw,0)*new Vector3(move.x,0,move.y);
-        if(dir.sqrMagnitude>.002f)body.transform.rotation=Quaternion.Slerp(body.transform.rotation,Quaternion.LookRotation(dir),1-Mathf.Exp(-13*dt));
-        body.Move((dir*5.6f-Vector3.up*3)*dt);
-        Vector3 p=body.transform.position;
-        if(Mathf.Abs(p.x)>146 || Mathf.Abs(p.z)>146)body.transform.position=new Vector3(Mathf.Clamp(p.x,-146,146),p.y,Mathf.Clamp(p.z,-146,146));
-        var target=body.transform.position+Vector3.up*1.35f;
-        var rot=Quaternion.Euler(pitch,yaw,0);
-        var axis=rot*Vector3.back;
-        float len=5.8f;
-        if(Physics.Raycast(target,axis,out RaycastHit hit,len))len=Mathf.Max(.45f,hit.distance-.25f);
-        view.transform.SetPositionAndRotation(target+axis*len,rot);
-    }
-    void Pad(Vector2 origin,Vector2 offset,string label){
-        float r=Radius;
-        origin.y=Screen.height-origin.y;
-        GUI.Box(new Rect(origin.x-r,origin.y-r,2*r,2*r),label);
-        GUI.Box(new Rect(origin.x+offset.x*r*.72f-r*.23f,origin.y-offset.y*r*.72f-r*.23f,.46f*r,.46f*r),"");
-    }
-    void OnGUI(){
-        GUI.skin.box.fontSize=Mathf.RoundToInt(Screen.height*.026f);
-        GUI.Box(new Rect(Screen.width*.26f,Screen.height*.05f,Screen.width*.48f,Screen.height*.06f),body?"LIFE MONEY   •   UNITY   /   RIVAGE":"Chargement de Rivage");
-        Pad(left<0?new Vector2(Screen.width*.14f,Screen.height*.22f):a,move,"Marcher");
-        Pad(right<0?new Vector2(Screen.width*.86f,Screen.height*.22f):b,look,"Caméra");
+        if(menu==""){Economy(dt);Locomotion(dt);Missions(dt);}
+        rolling=Mathf.Lerp(rolling,Time.unscaledDeltaTime,.045f);
+        if(d.resolution==1&&menu==""&&(adaptTime+=dt)>3){
+            adaptTime=0;
+            if(rolling*d.fps>1.16f&&pixels>730)ResolutionHeight(Mathf.Max(720,pixels-180));
+            else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Screen.height,pixels+180));
+        }
+        float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
+        RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
+        RenderSettings.sun.intensity=Inside?.06f:light*(1.22f-.29f*d.weather);
+        RenderSettings.ambientIntensity=.28f+.72f*light;
+        RenderSettings.ambientSkyColor=Color.Lerp(new Color(.12f,.16f,.26f),new Color(.64f,.72f,.81f),Inside?.7f:light);
+        view.backgroundColor=RenderSettings.fogColor=Color.Lerp(new Color(.025f,.055f,.13f),Color.Lerp(new Color(.6f,.78f,.96f),Color.gray,d.weather*.35f),light);
+        finish.SetVector("_Weather",new Vector4(Inside?0:d.weather,light,d.blur?Mathf.Abs(speed)*.00044f:0,Time.time));
     }
 }
