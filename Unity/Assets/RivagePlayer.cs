@@ -40,6 +40,8 @@ public static class RivagePlayer
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             var mat=new Material(Resources.Load<Shader>("RivagePlayer"));
+            var fabric=Resources.Load<Texture2D>("Surfaces/fabric_albedo");
+            if(fabric)mat.SetTexture("_Cloth",fabric);
             var actor=new GameObject("Rivage");
             actor.AddComponent<MeshFilter>().sharedMesh=mesh;
             actor.AddComponent<MeshRenderer>().sharedMaterial=mat;

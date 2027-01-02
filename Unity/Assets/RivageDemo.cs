@@ -39,6 +39,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         Optional("Feuillage",RivageCity.DetailLeaves);
         Optional("Mini-carte",CaptureMap);
         yield return null;
+        Optional("Articulations",SetupRig);
         Optional("Habitants",Populate);
         Optional("Ciel",PrepareSky);
         Optional("Effets",PrepareFinish);
@@ -121,7 +122,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         npc.AddComponent<MeshFilter>().sharedMesh=actor.GetComponent<MeshFilter>().sharedMesh;
         var renderer=npc.AddComponent<MeshRenderer>();
         var coat=new Material(avatar.sharedMaterial);
-        coat.SetColor("_Coat",Color.HSVToRGB(Mathf.Repeat(id*.381f,1),.54f,.91f));
+        coat.SetFloat("_Rig",0);coat.SetColor("_Coat",Color.HSVToRGB(Mathf.Repeat(id*.381f,1),.54f,.91f));
         renderer.sharedMaterial=coat;
         npc.transform.position=p;
         npc.transform.localScale=Vector3.one*(.92f+id%5*.033f);
@@ -150,6 +151,13 @@ public sealed partial class RivageDemo : MonoBehaviour {
         if(!shader||!shader.isSupported)return;
         finish=new Material(shader);
         view.gameObject.AddComponent<RivageDisplay>().effect=finish;
+        view.depthTextureMode|=DepthTextureMode.Depth;
+    }
+    RivageRig rig;
+    void SetupRig(){
+        var skeleton=new RivageRig(actor.transform);
+        var skin=skeleton.Bind(actor.GetComponent<MeshFilter>().sharedMesh,avatar.sharedMaterial);
+        skin.enabled=avatar.enabled;avatar.enabled=false;avatar=skin;rig=skeleton;
     }
     void Populate(){
         for(int i=0;i<jobs.Length;i++)Resident(jobs[i].start+new Vector3(1.7f,0,-.7f),i);
@@ -256,6 +264,8 @@ public sealed partial class RivageDemo : MonoBehaviour {
         float delta=Vector3.ProjectOnPlane(Pos-before,Vector3.up).magnitude;
         headlights.enabled=drive>=0&&(d.hour<6.5f||d.hour>18.8f||d.weather==2);
         if(drive>=0){
+            var wheels=cars[drive].GetComponent<RivageWheels>();
+            if(wheels)wheels.Roll(delta*Mathf.Sign(speed),move.x,dt);
             cars[drive].transform.SetPositionAndRotation(Pos,actor.transform.rotation);
             headlights.transform.SetPositionAndRotation(Pos+Vector3.up*.8f+actor.transform.forward*1.6f,Quaternion.Euler(6,carYaw,0));
             if(drive<12){
@@ -265,7 +275,8 @@ public sealed partial class RivageDemo : MonoBehaviour {
         parcel.SetActive(Carry&&drive<0);
         effort=Mathf.MoveTowards(effort,Mathf.Clamp01(delta/Mathf.Max(.001f,dt)/5.6f),dt*6);
         phase+=delta*Mathf.Lerp(4.7f,2.65f,effort);
-        avatar.sharedMaterial.SetVector("_Stride",new Vector4(phase,effort,Carry?1:0,Time.time));
+        if(rig!=null)rig.Pose(phase,effort,look.x,Carry,dt);
+        else avatar.sharedMaterial.SetVector("_Stride",new Vector4(phase,effort,Carry?1:0,Time.time));
         var target=Pos+Vector3.up*(drive>=0?1.65f:1.35f);
         var q=Quaternion.Euler(pitch,yaw,0);var axis=q*Vector3.back;
         float len=Inside?2.45f:drive>=0?7:5.8f;
@@ -279,6 +290,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         try{Frame();}
         catch(System.Exception e){Problem("Partie",e);}
     }
+    bool grassUnavailable;
     void Frame(){
         InputFrame();
         float dt=Mathf.Min(Time.deltaTime,.07f);
@@ -291,6 +303,10 @@ public sealed partial class RivageDemo : MonoBehaviour {
         }
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
         Lighting(light);
+        if(!Inside&&!grassUnavailable){
+            try{RivageMeadow.Draw(Pos,d.quality);}
+            catch(System.Exception e){grassUnavailable=true;Debug.LogWarning(e.Message);}
+        }
         RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
         RenderSettings.sun.intensity=Inside?.06f:light*(1.22f-.29f*d.weather);
         RenderSettings.ambientIntensity=.28f+.72f*light;
@@ -304,6 +320,10 @@ public sealed partial class RivageDemo : MonoBehaviour {
         sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,0));
         sky.SetColor("_Horizon",view.backgroundColor);
         sky.SetVector("_SunDir",-RenderSettings.sun.transform.forward);
+        }
+        if(finish){
+            var solar=view.WorldToViewportPoint(view.transform.position-RenderSettings.sun.transform.forward*40);
+            finish.SetVector("_Solar",new Vector4(solar.x,solar.y,solar.z>0&&!Inside?light:0,d.quality));
         }
         if(finish)finish.SetVector("_Weather",new Vector4(Inside?0:d.weather,light,d.blur?Mathf.Abs(speed)*.00044f:0,Time.time));
     }

@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 public sealed partial class RivageDemo {
+    readonly RivageLamps street=new RivageLamps();
     ReflectionProbe surroundings;
     float nextProbe;
     int captureId=-1;
@@ -12,6 +13,7 @@ public sealed partial class RivageDemo {
         RenderSettings.ambientEquatorColor=Color.Lerp(new Color(.07f,.095f,.16f),new Color(.44f,.47f,.51f),Inside?.7f:daylight);
         RenderSettings.ambientGroundColor=Color.Lerp(new Color(.04f,.04f,.06f),new Color(.26f,.225f,.185f),Inside?.8f:daylight);
         Shader.SetGlobalVector("_RivageClimate",new Vector4(Inside?0:d.weather==2?1:0,daylight,d.quality,dusk));
+        street.Tick(Pos,Inside?1:daylight,d.quality);
         if(noProbe)return;
         try{
             bool active=d.quality==2&&!Inside;

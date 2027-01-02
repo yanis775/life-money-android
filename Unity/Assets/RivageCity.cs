@@ -66,8 +66,9 @@ public static class RivageCity
     // Batch by surface and street block. Vertices are reflected across Z to change handedness.
     class Batch {
         public List<Vector3> pos=new List<Vector3>(), norm=new List<Vector3>();
+        readonly List<Vector4> pane=new List<Vector4>();
         public List<int> tri=new List<int>();
-        public Material mat;
+        public Material mat; public Transform hub;
         public void Add(Vector3[] p,Vector3[] n,int[] faces,Matrix4x4 pose) {
             int offset=pos.Count;
             var normal=pose.inverse.transpose;
@@ -75,11 +76,24 @@ public static class RivageCity
                 pos.Add(pose.MultiplyPoint3x4(p[i]));
                 norm.Add(normal.MultiplyVector(n[i]).normalized);
             }
+            if(mat.name=="glazing"){
+                var size=new Bounds(pos[offset],Vector3.zero);
+                for(int i=offset+1;i<pos.Count;i++)size.Encapsulate(pos[i]);
+                var extent=size.size;
+                bool side=extent.x<extent.z;
+                float width=Mathf.Max(.01f,side?extent.z:extent.x);
+                float height=Mathf.Max(.01f,extent.y);
+                float seed=Mathf.Repeat(Vector3.Dot(size.center,new Vector3(.321f,.493f,.179f)),1);
+                for(int i=offset;i<pos.Count;i++){
+                    Vector3 v=pos[i]-size.min;
+                    pane.Add(new Vector4((side?v.z:v.x)/width,v.y/height,seed,side?1:0));
+                }
+            }
             foreach(int f in faces) tri.Add(offset+f);
         }
         public void Save(Transform parent,string label) {
             var mesh=new Mesh {name=label, indexFormat=IndexFormat.UInt32};
-            mesh.SetVertices(pos);mesh.SetNormals(norm);mesh.SetTriangles(tri,0);
+            mesh.SetVertices(pos);if(pane.Count==pos.Count)mesh.SetUVs(1,pane);mesh.SetNormals(norm);mesh.SetTriangles(tri,0);
             mesh.RecalculateBounds();
 
             var child=new GameObject(label);
@@ -94,6 +108,11 @@ public static class RivageCity
     public static GameObject BuildAsset(Entry e,List<Vector3> drawers=null) {
         bool interior=e.id.StartsWith("Logement");
         var go=new GameObject(e.title);
+        bool city=e.id=="Ville";
+        if(city){RivageMeadow.Reset();RivageLamps.positions.Clear();}
+        var wheels=e.id.StartsWith("Auto")?go.AddComponent<RivageWheels>():null;
+        float axle=0,half=0;
+        if(wheels)wheels.radius=int.Parse(e.id.Substring(4))>=4?.36f:.32f;
         var shapes=new List<Shape>();
         var groups=new Dictionary<string,Batch>();
         int total=0;
@@ -121,6 +140,25 @@ public static class RivageCity
                 for(int i=0;i<instances;i++) {
                     var x=Vec(r); var y=Vec(r); var z=Vec(r); var at=Vec(r);
                     var tr=new Matrix4x4(Column(x,0),Column(y,0),Column(z,0),Column(at,1));
+                    var center=new Vector3(at.x,at.y,-at.z);
+                    if(city&&label=="lamp"&&center.y>2.7f&&center.y<5)RivageLamps.positions.Add(center);
+                    Transform hub=null;
+                    int wheelId=-1;
+                    if(wheels&&(label=="rubber"||label=="metal")){
+                        if(axle==0&&label=="rubber"&&Mathf.Abs(center.y-wheels.radius)<.01f&&Mathf.Abs(center.z)>.94f){
+                            axle=Mathf.Abs(center.z);half=Mathf.Abs(center.x);
+                        }
+                        if(axle>0&&Mathf.Abs(Mathf.Abs(center.z)-axle)<.22f&&Mathf.Abs(Mathf.Abs(center.x)-half)<.25f&&Mathf.Abs(center.y-wheels.radius)<.19f){
+                            wheelId=(center.z>0?2:0)+(center.x>0?1:0);
+                            hub=wheels.Hub(wheelId,new Vector3(Mathf.Sign(center.x)*half,wheels.radius,Mathf.Sign(center.z)*axle));
+                            tr=Matrix4x4.Translate(-hub.localPosition)*tr;
+                        }
+                    }
+                    if(city&&center.y<10&&label!="bark"&&label!="canopy"&&label!="glazing"&&label!="frame"){
+                        var footprint=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);
+                        foreach(var p in shape.p)footprint.Encapsulate(tr.MultiplyPoint3x4(p));
+                        RivageMeadow.Observe(label,footprint);
+                    }
                     if(interior && (label=="wood"||label=="cream"||label=="brick"||label=="teal")){
                         var bounds=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);
                         foreach(var p in shape.p)bounds.Encapsulate(tr.MultiplyPoint3x4(p));
@@ -132,14 +170,14 @@ public static class RivageCity
                         }
                     }
                     string cell=e.id=="Ville"?Mathf.RoundToInt(at.x/48)+"_"+Mathf.RoundToInt(at.z/48):"";
-                    string key=label+"_"+cell+"_"+material.GetInstanceID();
-                    if(!groups.TryGetValue(key,out var batch))groups[key]=batch=new Batch {mat=material};
+                    string key=label+"_"+wheelId+"_"+cell+"_"+material.GetInstanceID();
+                    if(!groups.TryGetValue(key,out var batch))groups[key]=batch=new Batch {mat=material,hub=hub};
                     batch.Add(shape.p,shape.n,shape.f,tr);
                 }
             }
         }
         if(total!=e.count) throw new InvalidDataException(e.id);
-        foreach(var pair in groups)pair.Value.Save(go.transform,pair.Key);
+        foreach(var pair in groups)pair.Value.Save(pair.Value.hub?pair.Value.hub:go.transform,pair.Key);
         if(e.id.StartsWith("Logement")) {
             var ramp=new GameObject("Escalier");
             ramp.transform.SetParent(go.transform,false);

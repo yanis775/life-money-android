@@ -57,4 +57,16 @@ for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
 game=(assets/'RivageDemo.cs').read_text()
 assert 'GameObject.CreatePrimitive' not in game
 assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
-print('Rivage 3.1.2 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+print('Rivage 3.2.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+for name in ['grass','brick','concrete','plaster','roof','bark']:
+    for suffix in ['normal','albedo','orm']:
+        path=assets/'Resources/Surfaces'/(name+'_'+suffix+'.png')
+        expect=4096 if path.name=='grass_albedo.png' else 2048
+        with path.open('rb') as f:
+            assert struct.unpack_from('>II',f.read(24),16)==(expect,expect),path
+for file in (assets/'Resources').glob('*.shader'):
+    shader=file.read_text()
+    assert shader.count('{')==shader.count('}') and shader.count('CGPROGRAM')==shader.count('ENDCG'), file
+assert 'm_EnableInstancingVariants: 1' in (assets/'Resources/MeadowInstanced.mat').read_text()
+assert {round(struct.unpack_from('<f',raw,8+i*40+24)[0]*4) for i in range(vertices)}==set(range(5))
+print('18 textures HD, cinq groupes anatomiques, matériau instancié vérifiés')

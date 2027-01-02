@@ -56,7 +56,7 @@ public sealed partial class RivageDemo {
             GUI.color=Color.black;GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);GUI.color=Color.white;
             var style=new GUIStyle(GUI.skin.label){fontSize=Mathf.Max(18,Screen.height/24),wordWrap=true,alignment=TextAnchor.MiddleCenter};
             style.normal.textColor=Color.white;
-            GUI.Label(new Rect(Screen.width*.07f,0,Screen.width*.86f,Screen.height),"LIFE MONEY   3.1.2\n"+(failure==""?"Chargement de Rivage…":failure),style);
+            GUI.Label(new Rect(Screen.width*.07f,0,Screen.width*.86f,Screen.height),"LIFE MONEY   3.2.0\n"+(failure==""?"Chargement de Rivage…":failure),style);
             return;
         }
         try{DrawHud();}

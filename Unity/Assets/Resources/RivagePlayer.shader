@@ -1,19 +1,23 @@
 Shader "LifeMoney/Rivage" {
-    Properties { _Coat("Vêtement",Color)=(1,1,1,1) }
+    Properties { _Rig("Skeleton",Float)=0
+        _Cloth("Tissage",2D)="gray"{}
+        _Coat("Vêtement",Color)=(1,1,1,1) }
     SubShader {
         Tags { "RenderType"="Opaque" }
         Cull Off
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
         #pragma target 3.0
-        float4 _Stride,_Coat;
+        float4 _Stride,_Coat; float _Rig; sampler2D _Cloth;
         float2 swing(float2 p,float y,float a){
             p.x-=y;
             return float2(p.x*cos(a)-p.y*sin(a)+y,p.x*sin(a)+p.y*cos(a));
         }
-        struct Input { float4 paint; float2 parts; };
+        struct Input { float4 paint; float2 parts; float2 clothCoord; };
         void vert(inout appdata_full v, out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input,o);
+            o.clothCoord=float2(v.vertex.x+.6*v.vertex.z,v.vertex.y)*3;
+            if(_Rig<.5){
             float id=floor(v.texcoord.x*4+.5);
             float h=v.vertex.y, t=_Stride.x, w=_Stride.y;
             float s=fmod(id+1,2)*2-1;
@@ -34,11 +38,15 @@ Shader "LifeMoney/Rivage" {
                 v.vertex.y+=.005*sin(_Stride.w*2.4)*smoothstep(.9,1.4,h);
             }
             v.vertex.y+=.038*w*(1-cos(t*2));
+            }
             o.paint=v.color;
             o.parts=v.texcoord1.xy;
         }
         void surf(Input i, inout SurfaceOutputStandard o) {
             o.Albedo=i.paint.rgb*lerp(float3(1,1,1),_Coat.rgb,i.parts.y);
+            float3 weave=tex2D(_Cloth,i.clothCoord).rgb;
+            o.Albedo*=lerp(float3(1,1,1),.77+weave*.65,i.parts.y);
+            o.Emission=o.Albedo*float3(.085,.034,.02)*i.parts.x;
             o.Smoothness=0.28+0.19*i.parts.x-0.18*i.parts.y;
             o.Metallic=0;
             o.Alpha=1;

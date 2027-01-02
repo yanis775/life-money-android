@@ -22,7 +22,7 @@ Shader "LifeMoney/Architecture" {
         fixed4 _Tint;
         float _Surface;
         float4 _RivageClimate;
-        struct Input { float3 pos; float3 face; };
+        struct Input { float3 pos; float3 face; float4 pane; float3 worldPos; };
         void vert(inout appdata_full v,out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input,o);
             if(_Surface==1){
@@ -33,6 +33,7 @@ Shader "LifeMoney/Architecture" {
             }
             o.pos=v.vertex.xyz;
             o.face=v.normal;
+            o.pane=v.texcoord1;
             float3 up=abs(v.normal.y)>.9?float3(0,0,1):float3(0,1,0);
             v.tangent=float4(normalize(cross(up,v.normal)),1);
         }
@@ -76,14 +77,42 @@ Shader "LifeMoney/Architecture" {
                 o.Albedo*=1-.32*wet;
                 o.Smoothness=lerp(o.Smoothness,.88,.36*wet+.58*puddle);
             }
-            if(_Surface==4){o.Metallic=.63;o.Smoothness=.94;o.Albedo*=.68;}
+            float3 roomLight=0;
+            if(_Surface==4){
+                o.Metallic=.55;o.Smoothness=.94;o.Albedo*=.60;
+                if(dot(i.pane,i.pane)>.0001){
+                    float2 uv=i.pane.xy;
+                    float seed=i.pane.z;
+                    float3 eye=normalize(_WorldSpaceCameraPos-i.worldPos);
+                    float2 shift=float2(lerp(eye.x,eye.z,i.pane.w),eye.y);
+                    float2 ray=uv-.33*shift;
+                    float edge=min(min(uv.x,1-uv.x),min(uv.y,1-uv.y));
+                    float wall=step(.49,max(abs(ray.x-.5),abs(ray.y-.5)));
+                    float shade=step(1.0-seed*.52,uv.y);
+                    float blind=shade*(.53+.25*cos(uv.y*126));
+                    float curtain=1-smoothstep(.04,.10+.16*seed,min(uv.x,1-uv.x));
+                    float pleat=curtain*(.49+.18*sin(uv.x*103));
+                    float interior=.11+.29*wall+blind+pleat;
+                    float lit=smoothstep(.49,.54,seed)*(1-day);
+                    roomLight=float3(1,.57,.23)*lit*interior*.94;
+                    o.Albedo+=float3(.22,.205,.18)*interior;
+                    float border=smoothstep(0,.034,edge);
+                    roomLight*=border;o.Albedo*=.29+.71*border;
+                    o.Smoothness=lerp(.45,.94,border);
+                }
+            }
             if(_Surface==5){o.Metallic=.64;o.Smoothness=.92;}
             if(_Surface==6){
                 float wave=sin(p0.x*6+p0.z*3+_Time.y);
                 o.Normal=normalize(float3(.06*wave,.075*cos(p0.z*8-_Time.y),1));
                 o.Smoothness=.94;
             }
-            o.Emission=o.Albedo*_Glow*(_Surface==7?lerp(2.6,.14,day):1);
+            if(_Surface==0&&_Mapped>.5){
+                float foot=1-smoothstep(.05,.65,i.worldPos.y);
+                o.Albedo*=1-.24*foot;
+                o.Occlusion*=1-.37*foot;
+            }
+            o.Emission=roomLight+o.Albedo*_Glow*(_Surface==7?lerp(2.6,.14,day):1);
             o.Alpha=1;
         }
         ENDCG
