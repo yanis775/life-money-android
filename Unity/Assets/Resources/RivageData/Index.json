@@ -1,0 +1,746 @@
+{
+  "sets": [
+    {
+      "count": 21614,
+      "id": "Ville",
+      "title": "Rivage",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 95,
+      "id": "Auto00",
+      "title": "Rivage 1.0",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 95,
+      "id": "Auto01",
+      "title": "Azalée 1.4",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 95,
+      "id": "Auto02",
+      "title": "Silex 1.8",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 95,
+      "id": "Auto03",
+      "title": "Orion GT",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 97,
+      "id": "Auto04",
+      "title": "Nordik SUV",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 95,
+      "id": "Auto05",
+      "title": "Mistral V6",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto06",
+      "title": "Atlas RS",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto07",
+      "title": "Aurore Turbo",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto08",
+      "title": "Nébula GT",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto09",
+      "title": "Éclipse V12",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto10",
+      "title": "Horizon X",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 99,
+      "id": "Auto11",
+      "title": "Apex R",
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "count": 168,
+      "id": "Logement000",
+      "title": "Maison des Pins",
+      "x": 106.0,
+      "z": -31.0
+    },
+    {
+      "count": 168,
+      "id": "Logement001",
+      "title": "Villa Ouest",
+      "x": -106.0,
+      "z": 24.0
+    },
+    {
+      "count": 168,
+      "id": "Logement002",
+      "title": "Appartement Atlas",
+      "x": -23.0,
+      "z": 68.0
+    },
+    {
+      "count": 168,
+      "id": "Logement003",
+      "title": "Appartement Rivage",
+      "x": 74.0,
+      "z": 8.0
+    },
+    {
+      "count": 168,
+      "id": "Logement006",
+      "title": "Maison 002",
+      "x": -7.30000019073486,
+      "z": 62.0
+    },
+    {
+      "count": 168,
+      "id": "Logement007",
+      "title": "Maison 003",
+      "x": -50.2999992370605,
+      "z": 62.0
+    },
+    {
+      "count": 168,
+      "id": "Logement008",
+      "title": "Maison 004",
+      "x": -7.30000019073486,
+      "z": 29.0
+    },
+    {
+      "count": 168,
+      "id": "Logement009",
+      "title": "Maison 005",
+      "x": -50.2999992370605,
+      "z": 29.0
+    },
+    {
+      "count": 168,
+      "id": "Logement010",
+      "title": "Maison 006",
+      "x": -50.2999992370605,
+      "z": 17.0
+    },
+    {
+      "count": 168,
+      "id": "Logement011",
+      "title": "Maison 007",
+      "x": -50.2999992370605,
+      "z": -16.0
+    },
+    {
+      "count": 168,
+      "id": "Logement012",
+      "title": "Maison 008",
+      "x": -50.2999992370605,
+      "z": -32.0
+    },
+    {
+      "count": 168,
+      "id": "Logement013",
+      "title": "Maison 009",
+      "x": -7.30000019073486,
+      "z": -58.0
+    },
+    {
+      "count": 168,
+      "id": "Logement014",
+      "title": "Maison 010",
+      "x": -50.2999992370605,
+      "z": -58.0
+    },
+    {
+      "count": 168,
+      "id": "Logement015",
+      "title": "Maison 011",
+      "x": 7.30000019073486,
+      "z": 62.0
+    },
+    {
+      "count": 168,
+      "id": "Logement016",
+      "title": "Maison 012",
+      "x": 50.2999992370605,
+      "z": 62.0
+    },
+    {
+      "count": 168,
+      "id": "Logement017",
+      "title": "Maison 013",
+      "x": 7.30000019073486,
+      "z": 29.0
+    },
+    {
+      "count": 168,
+      "id": "Logement018",
+      "title": "Maison 014",
+      "x": 50.2999992370605,
+      "z": 29.0
+    },
+    {
+      "count": 168,
+      "id": "Logement019",
+      "title": "Maison 015",
+      "x": 50.2999992370605,
+      "z": 17.0
+    },
+    {
+      "count": 168,
+      "id": "Logement020",
+      "title": "Maison 016",
+      "x": 7.30000019073486,
+      "z": -58.0
+    },
+    {
+      "count": 168,
+      "id": "Logement021",
+      "title": "Maison 017",
+      "x": 50.2999992370605,
+      "z": -58.0
+    },
+    {
+      "count": 168,
+      "id": "Logement022",
+      "title": "Maison 018",
+      "x": -106.300003051758,
+      "z": 127.0
+    },
+    {
+      "count": 168,
+      "id": "Logement023",
+      "title": "Maison 019",
+      "x": -106.300003051758,
+      "z": 114.0
+    },
+    {
+      "count": 168,
+      "id": "Logement024",
+      "title": "Maison 020",
+      "x": -106.300003051758,
+      "z": 79.0
+    },
+    {
+      "count": 168,
+      "id": "Logement025",
+      "title": "Maison 021",
+      "x": -106.300003051758,
+      "z": 65.0
+    },
+    {
+      "count": 168,
+      "id": "Logement026",
+      "title": "Maison 022",
+      "x": -106.300003051758,
+      "z": 12.0
+    },
+    {
+      "count": 168,
+      "id": "Logement027",
+      "title": "Maison 023",
+      "x": -106.300003051758,
+      "z": -18.0
+    },
+    {
+      "count": 168,
+      "id": "Logement028",
+      "title": "Maison 024",
+      "x": -106.300003051758,
+      "z": -31.0
+    },
+    {
+      "count": 168,
+      "id": "Logement029",
+      "title": "Maison 025",
+      "x": -106.300003051758,
+      "z": -65.0
+    },
+    {
+      "count": 168,
+      "id": "Logement030",
+      "title": "Maison 026",
+      "x": -106.300003051758,
+      "z": -79.0
+    },
+    {
+      "count": 168,
+      "id": "Logement031",
+      "title": "Maison 027",
+      "x": -106.300003051758,
+      "z": -115.0
+    },
+    {
+      "count": 168,
+      "id": "Logement032",
+      "title": "Maison 028",
+      "x": -106.300003051758,
+      "z": -128.0
+    },
+    {
+      "count": 168,
+      "id": "Logement033",
+      "title": "Maison 029",
+      "x": -78.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement034",
+      "title": "Maison 030",
+      "x": -65.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement035",
+      "title": "Maison 031",
+      "x": -30.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement036",
+      "title": "Maison 032",
+      "x": -17.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement037",
+      "title": "Maison 033",
+      "x": 17.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement038",
+      "title": "Maison 034",
+      "x": 30.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement039",
+      "title": "Maison 035",
+      "x": 65.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement040",
+      "title": "Maison 036",
+      "x": 78.0,
+      "z": 115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement041",
+      "title": "Maison 037",
+      "x": 106.300003051758,
+      "z": 127.0
+    },
+    {
+      "count": 168,
+      "id": "Logement042",
+      "title": "Maison 038",
+      "x": 106.300003051758,
+      "z": 114.0
+    },
+    {
+      "count": 168,
+      "id": "Logement043",
+      "title": "Maison 039",
+      "x": 106.300003051758,
+      "z": 79.0
+    },
+    {
+      "count": 168,
+      "id": "Logement044",
+      "title": "Maison 040",
+      "x": 106.300003051758,
+      "z": 65.0
+    },
+    {
+      "count": 168,
+      "id": "Logement045",
+      "title": "Maison 041",
+      "x": 106.300003051758,
+      "z": 24.0
+    },
+    {
+      "count": 168,
+      "id": "Logement046",
+      "title": "Maison 042",
+      "x": 106.300003051758,
+      "z": 12.0
+    },
+    {
+      "count": 168,
+      "id": "Logement047",
+      "title": "Maison 043",
+      "x": 106.300003051758,
+      "z": -18.0
+    },
+    {
+      "count": 168,
+      "id": "Logement048",
+      "title": "Maison 044",
+      "x": 106.300003051758,
+      "z": -65.0
+    },
+    {
+      "count": 168,
+      "id": "Logement049",
+      "title": "Maison 045",
+      "x": 106.300003051758,
+      "z": -79.0
+    },
+    {
+      "count": 168,
+      "id": "Logement050",
+      "title": "Maison 046",
+      "x": 106.300003051758,
+      "z": -115.0
+    },
+    {
+      "count": 168,
+      "id": "Logement051",
+      "title": "Maison 047",
+      "x": 106.300003051758,
+      "z": -128.0
+    },
+    {
+      "count": 168,
+      "id": "Logement052",
+      "title": "Maison 048",
+      "x": -78.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement053",
+      "title": "Maison 049",
+      "x": -65.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement054",
+      "title": "Maison 050",
+      "x": -30.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement055",
+      "title": "Maison 051",
+      "x": -17.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement056",
+      "title": "Maison 052",
+      "x": 17.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement057",
+      "title": "Maison 053",
+      "x": 30.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement058",
+      "title": "Maison 054",
+      "x": 65.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement059",
+      "title": "Maison 055",
+      "x": 78.0,
+      "z": -115.699996948242
+    },
+    {
+      "count": 168,
+      "id": "Logement060",
+      "title": "Maison 056",
+      "x": -118.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement061",
+      "title": "Maison 057",
+      "x": -86.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement062",
+      "title": "Maison 058",
+      "x": -63.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement063",
+      "title": "Maison 059",
+      "x": -51.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement064",
+      "title": "Maison 060",
+      "x": -14.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement065",
+      "title": "Maison 061",
+      "x": 12.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement066",
+      "title": "Maison 062",
+      "x": 53.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement067",
+      "title": "Maison 063",
+      "x": 68.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement068",
+      "title": "Maison 064",
+      "x": 85.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement069",
+      "title": "Maison 065",
+      "x": 110.0,
+      "z": 133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement070",
+      "title": "Maison 066",
+      "x": -84.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement071",
+      "title": "Maison 067",
+      "x": -55.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement072",
+      "title": "Maison 068",
+      "x": -55.0,
+      "z": 76.3000030517578
+    },
+    {
+      "count": 168,
+      "id": "Logement073",
+      "title": "Maison 069",
+      "x": -12.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement074",
+      "title": "Maison 070",
+      "x": 12.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement075",
+      "title": "Maison 071",
+      "x": 28.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement076",
+      "title": "Maison 072",
+      "x": 55.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement077",
+      "title": "Maison 073",
+      "x": 55.0,
+      "z": 76.3000030517578
+    },
+    {
+      "count": 168,
+      "id": "Logement078",
+      "title": "Maison 074",
+      "x": 84.0,
+      "z": 47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement079",
+      "title": "Maison 075",
+      "x": -118.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement080",
+      "title": "Maison 076",
+      "x": -86.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement081",
+      "title": "Maison 077",
+      "x": -63.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement082",
+      "title": "Maison 078",
+      "x": -51.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement083",
+      "title": "Maison 079",
+      "x": -14.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement084",
+      "title": "Maison 080",
+      "x": 12.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement085",
+      "title": "Maison 081",
+      "x": 29.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement086",
+      "title": "Maison 082",
+      "x": 53.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement087",
+      "title": "Maison 083",
+      "x": 68.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement088",
+      "title": "Maison 084",
+      "x": 85.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement089",
+      "title": "Maison 085",
+      "x": 110.0,
+      "z": -133.300003051758
+    },
+    {
+      "count": 168,
+      "id": "Logement090",
+      "title": "Maison 086",
+      "x": -84.0,
+      "z": -47.2999992370605
+    },
+    {
+      "count": 168,
+      "id": "Logement091",
+      "title": "Maison 087",
+      "x": -84.0,
+      "z": -76.3000030517578
+    },
+    {
+      "count": 168,
+      "id": "Logement092",
+      "title": "Maison 088",
+      "x": -55.0,
+      "z": -76.3000030517578
+    },
+    {
+      "count": 168,
+      "id": "Logement093",
+      "title": "Maison 089",
+      "x": -12.0,
+      "z": -76.3000030517578
+    },
+    {
+      "count": 168,
+      "id": "Logement094",
+      "title": "Maison 090",
+      "x": 12.0,
+      "z": -76.3000030517578
+    }
+  ]
+}
