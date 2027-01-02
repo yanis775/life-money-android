@@ -41,3 +41,20 @@ assert (assets/'Rivage.unity').is_file()
 assert 'Assets/Rivage.unity' in (root/'ProjectSettings/EditorBuildSettings.asset').read_text()
 assert len(list((assets/'Resources/Surfaces').glob('*.png')))==36
 print('33 missions, ville, 12 voitures, 93 logements, 558 meubles et 36 textures vérifiés')
+import re,xml.etree.ElementTree as ET
+ET.parse(assets/'link.xml')
+catalog=(assets/'RivageIndex.cs').read_text()
+assert catalog.count('new RivageCity.Entry{')==len(entries)
+for entry in entries:
+    assert 'id="'+entry['id']+'"' in catalog
+    if entry['id'].startswith('Logement'):assert 0<=int(entry['id'][8:])<95
+raw=(assets/'Resources/Rivage.bytes').read_bytes()
+vertices,indices=struct.unpack_from('<ii',raw)
+assert vertices==33184 and indices%3==0 and len(raw)==8+vertices*40+indices*2
+assert max(x[0] for x in struct.iter_unpack('<H',raw[8+vertices*40:]))<vertices
+for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
+    assert (assets/'Resources'/(shader+'.shader')).is_file()
+game=(assets/'RivageDemo.cs').read_text()
+assert 'GameObject.CreatePrimitive' not in game
+assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
+print('Rivage 3.1.1 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')

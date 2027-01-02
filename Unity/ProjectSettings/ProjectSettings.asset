@@ -8,11 +8,11 @@ PlayerSettings:
   companyName: Rivage
   productName: LIFE MONEY
   defaultScreenOrientation: 3
-  bundleVersion: 3.1.0
+  bundleVersion: 3.1.1
   applicationIdentifier:
     Android: com.rivage.lifemoney.unitytest
   overrideDefaultApplicationIdentifier: 1
-  AndroidBundleVersionCode: 31
+  AndroidBundleVersionCode: 32
   AndroidMinSdkVersion: 26
   AndroidTargetSdkVersion: 0
   AndroidTargetArchitectures: 2

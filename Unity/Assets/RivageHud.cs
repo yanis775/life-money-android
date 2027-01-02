@@ -14,7 +14,7 @@ public sealed partial class RivageDemo {
         var rect=big?new Rect(X+25,101,465,465):new Rect(42,35,168,168);
         float span=big?310:94;
         var c=big?Vector3.zero:Pos;
-        GUI.DrawTextureWithTexCoords(rect,map,new Rect(.5f+(c.x-span*.5f)/310,.5f+(c.z-span*.5f)/310,span/310,span/310));
+        if(!map)Fill(rect,slate);else GUI.DrawTextureWithTexCoords(rect,map,new Rect(.5f+(c.x-span*.5f)/310,.5f+(c.z-span*.5f)/310,span/310,span/310));
         float zoom=rect.width/span;
         for(int i=0;i<95;i++)Dot(rect,c,zoom,doors[i],i==d.tip?gold:pink,i==4||i==5?6:2,big);
         foreach(var j in jobs)Dot(rect,c,zoom,j.start,j.kind=="moving"||j.kind=="delivery"?gold:mint,4,big);
@@ -51,11 +51,22 @@ public sealed partial class RivageDemo {
         GUI.DrawTexture(new Rect(origin.x+offset.x*r*.72f-21,origin.y-offset.y*r*.72f-21,42,42),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,mint,0,21);
     }
     void OnGUI(){
-        if(!ready||Event.current.type!=EventType.Repaint)return;
+        if(Event.current.type!=EventType.Repaint)return;
+        if(failure!=""||!ready){
+            GUI.color=Color.black;GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);GUI.color=Color.white;
+            var style=new GUIStyle(GUI.skin.label){fontSize=Mathf.Max(18,Screen.height/24),wordWrap=true,alignment=TextAnchor.MiddleCenter};
+            style.normal.textColor=Color.white;
+            GUI.Label(new Rect(Screen.width*.07f,0,Screen.width*.86f,Screen.height),"LIFE MONEY   3.1.1\n"+(failure==""?"Chargement de Rivage…":failure),style);
+            return;
+        }
+        try{DrawHud();}
+        catch(System.Exception error){Problem("Interface",error);}
+    }
+    void DrawHud(){
         if(textStyle==null)textStyle=new GUIStyle(GUI.skin.label){clipping=TextClipping.Clip,wordWrap=true};
         taps.Clear();
         GUI.matrix=Matrix4x4.Scale(new Vector3(Scale,Scale,1));
-        GUI.DrawTexture(new Rect(0,0,W,640),scene);
+        if(scene)GUI.DrawTexture(new Rect(0,0,W,640),scene);
         if(menu!="")Phone();
         else{
             if(Inside){
@@ -72,7 +83,7 @@ public sealed partial class RivageDemo {
             Label(new Rect(230,68,370,31),info,17);
             if(gps)Label(new Rect(612,40,170,45),$"GPS   {Dist(goal):0} m",19,gold);
             Btn(new Rect(W-223,35,185,59),"Téléphone",()=>Menu("Téléphone"));
-            Label(new Rect(W-220,94,180,33),$"{1/rolling:0} i/s    {scene.height}p",16);
+            Label(new Rect(W-220,94,180,33),$"{1/rolling:0} i/s    {pixels}p",16);
             Btn(new Rect(W-264,305,224,61),Prompt(),ActionKey,true);
             if(!Inside&&drive<0)Btn(new Rect(W-222,231,182,57),"Voiture",ToggleCar);
             Pad(left<0?new Vector2(Screen.width*.14f,Screen.height*.21f):a,move,drive>=0?"Conduire":"Déplacement");

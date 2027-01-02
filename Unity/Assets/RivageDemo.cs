@@ -14,7 +14,37 @@ public sealed partial class RivageDemo : MonoBehaviour {
         if(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name=="Rivage")
             new GameObject("Life Money").AddComponent<RivageDemo>();
     }
-    void Start(){
+    string stage="Initialisation",failure="",degraded="";
+    Camera output;
+    void Problem(string label,System.Exception error){
+        Debug.LogException(error);
+        string info=label+" · "+error.GetType().Name+" · "+error.Message;
+        if(info.Length>220)info=info.Substring(0,220);
+        failure=info;
+    }
+    void Optional(string label,System.Action load){
+        try{load();}
+        catch(System.Exception error){
+            Debug.LogException(error);
+            if(degraded=="")degraded=label+" · "+error.GetType().Name;
+        }
+    }
+    System.Collections.IEnumerator Start(){
+        yield return null;
+        try{StartWorld();}
+        catch(System.Exception e){Problem(stage,e);}
+        if(!ready)yield break;
+        // The player, controls and normal camera work before optional rendering starts.
+        yield return null;
+        Optional("Mini-carte",CaptureMap);
+        yield return null;
+        Optional("Habitants",Populate);
+        Optional("Ciel",PrepareSky);
+        Optional("Effets",PrepareFinish);
+        Optional("Résolution",Quality);
+        if(degraded!="")Notify("Mode de secours · "+degraded);
+    }
+    void StartWorld(){
         LoadCareer();
         Screen.orientation=ScreenOrientation.LandscapeLeft;
         RenderSettings.ambientMode=AmbientMode.Trilight;
@@ -37,9 +67,19 @@ public sealed partial class RivageDemo : MonoBehaviour {
         view.backgroundColor=RenderSettings.fogColor;
         view.nearClipPlane=.1f;
         view.farClipPlane=80;
-        var city=RivageCity.BuildAsset(new RivageCity.Entry{id="Ville",title="Rivage",count=21614});
+        view.transform.SetPositionAndRotation(new Vector3(0,3,-22),Quaternion.Euler(pitch,0,0));
+        stage="Catalogue";
+        foreach(var entry in RivageIndex.Entries()){
+            models.Add(entry.id,entry);
+            if(entry.id.StartsWith("Logement"))doors[int.Parse(entry.id.Substring("Logement".Length))]=new Vector3(entry.x,.10f,entry.z);
+        }
+        doors[4]=fence;doors[5]=nox;
+        stage="Ville";
+        var city=RivageCity.BuildAsset(models["Ville"]);
         city.transform.position=Vector3.zero;
+        stage="Personnage";
         actor=RivagePlayer.Build();actor.layer=2;
+        stage="Déplacements";
         actor.transform.position=new Vector3(0,.1f,-17);
         body=actor.AddComponent<CharacterController>();
         body.center=Vector3.up*.92f;
@@ -64,8 +104,9 @@ public sealed partial class RivageDemo : MonoBehaviour {
     int pixels;
     readonly Color mint=new Color(.27f,.96f,.71f), gold=new Color(1,.74f,.25f), pink=new Color(1,.38f,.62f);
     GameObject Prop(PrimitiveType shape,Vector3 position,Vector3 size,Color color){
-        var go=GameObject.CreatePrimitive(shape);
-        go.GetComponent<Collider>().enabled=false;
+        var go=new GameObject(shape.ToString());
+        go.AddComponent<MeshFilter>().sharedMesh=RivageShapes.Get(shape==PrimitiveType.Cylinder);
+        go.AddComponent<MeshRenderer>();
         go.transform.position=position;go.transform.localScale=size;
         var mat=new Material(Resources.Load<Shader>("Architecture"));
         mat.SetColor("_Tint",color);mat.SetFloat("_Glow",shape==PrimitiveType.Cylinder?.6f:.05f);
@@ -88,33 +129,37 @@ public sealed partial class RivageDemo : MonoBehaviour {
     }
     void Initialize(){
         avatar=actor.GetComponent<Renderer>();
-        var catalog=JsonUtility.FromJson<RivageCity.Catalogue>(Resources.Load<TextAsset>("RivageData/Index").text);
-        foreach(var entry in catalog.sets){
-            models.Add(entry.id,entry);
-            if(entry.id.StartsWith("Logement"))doors[int.Parse(entry.id.Substring(8))]=new Vector3(entry.x,.10f,entry.z);
-        }
-        doors[4]=fence;doors[5]=nox;
+        stage="Garage";
         for(int i=0;i<12;i++)if(d.owns[i]){
             cars[i]=Car(i);cars[i].transform.SetPositionAndRotation(d.parking[i],Quaternion.Euler(0,d.angles[i],0));
         }
+        stage="Repères et colis";
         zone=Prop(PrimitiveType.Cylinder,Vector3.zero,new Vector3(4.5f,.014f,4.5f),gold);
         parcel=Prop(PrimitiveType.Cube,Vector3.zero,new Vector3(.56f,.44f,.42f),new Color(.74f,.48f,.23f));
         parcel.transform.SetParent(actor.transform,false);parcel.transform.localPosition=new Vector3(0,1.08f,.42f);
         parcel.SetActive(false);zone.SetActive(false);
         headlights=new GameObject("Phares").AddComponent<Light>();
         headlights.type=LightType.Spot;headlights.spotAngle=72;headlights.range=23;headlights.intensity=4;headlights.enabled=false;
-        finish=new Material(Resources.Load<Shader>("RivageFinish"));
+        Application.targetFrameRate=d.fps;
+        pixels=Screen.height;
+        ready=true;
+    }
+    void PrepareFinish(){
+        var shader=Resources.Load<Shader>("RivageFinish");
+        if(!shader||!shader.isSupported)return;
+        finish=new Material(shader);
         view.gameObject.AddComponent<RivageDisplay>().effect=finish;
-        CaptureMap();
+    }
+    void Populate(){
         for(int i=0;i<jobs.Length;i++)Resident(jobs[i].start+new Vector3(1.7f,0,-.7f),i);
         Resident(fence+Vector3.right*.8f,33);Resident(nox+Vector3.right*.8f,34);
         for(int i=0;i<3;i++)Resident(BUYERS[i]+Vector3.right*.8f,35+i);
-        sky=new Material(Resources.Load<Shader>("RivageSky"));
+    }
+    void PrepareSky(){
+        var shader=Resources.Load<Shader>("RivageSky");
+        if(!shader||!shader.isSupported)return;
+        sky=new Material(shader);
         RenderSettings.skybox=sky;view.clearFlags=CameraClearFlags.Skybox;
-        var screen=new GameObject("Écran").AddComponent<Camera>();
-        screen.cullingMask=0;screen.depth=5;screen.clearFlags=CameraClearFlags.SolidColor;
-        screen.backgroundColor=Color.black;
-        Quality();ready=true;
     }
     void CaptureMap(){
         bool fog=RenderSettings.fog;RenderSettings.fog=false;
@@ -122,12 +167,17 @@ public sealed partial class RivageDemo : MonoBehaviour {
         cam.orthographic=true;cam.orthographicSize=155;
         cam.transform.SetPositionAndRotation(Vector3.up*260,Quaternion.Euler(90,0,0));
         cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color(.1f,.2f,.25f);
-        var rt=RenderTexture.GetTemporary(768,768,24);
-        var old=RenderTexture.active;cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
-        map=new Texture2D(768,768,TextureFormat.RGB24,false);
-        map.ReadPixels(new Rect(0,0,768,768),0,0);map.Apply(false,true);map.wrapMode=TextureWrapMode.Clamp;
-        RenderTexture.active=old;cam.targetTexture=null;RenderTexture.ReleaseTemporary(rt);Destroy(cam.gameObject);
+        RenderTexture rt=null;
+        var old=RenderTexture.active;
+        try{
+        rt=RenderTexture.GetTemporary(768,768,24);
+        cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+        var atlas=new Texture2D(768,768,TextureFormat.RGBA32,false);
+        atlas.ReadPixels(new Rect(0,0,768,768),0,0);atlas.Apply(false,true);atlas.wrapMode=TextureWrapMode.Clamp;map=atlas;
+        }finally{
+        RenderTexture.active=old;cam.targetTexture=null;if(rt)RenderTexture.ReleaseTemporary(rt);Destroy(cam.gameObject);
         RenderSettings.fog=fog;
+        }
     }
     void Quality(){
         Application.targetFrameRate=d.fps;
@@ -141,8 +191,16 @@ public sealed partial class RivageDemo : MonoBehaviour {
         int w=Mathf.Min(3840,Mathf.RoundToInt((float)Screen.width*h/Screen.height));
         h=Mathf.RoundToInt(w*(float)Screen.height/Screen.width);
         if(scene&&w==scene.width&&h==scene.height)return;
-        if(scene){view.targetTexture=null;scene.Release();Destroy(scene);}
-        scene=new RenderTexture(w,h,24);view.targetTexture=scene;pixels=h;
+        var next=new RenderTexture(w,h,24);
+        if(!next.Create()){Destroy(next);return;}
+        if(!output){
+            output=new GameObject("Écran").AddComponent<Camera>();
+            output.cullingMask=0;output.depth=5;output.clearFlags=CameraClearFlags.SolidColor;
+            output.backgroundColor=Color.black;
+        }
+        var previous=scene;
+        view.targetTexture=next;scene=next;pixels=h;
+        if(previous){previous.Release();Destroy(previous);}
     }
     GameObject Car(int i,bool loan=false){
         var go=RivageCity.BuildAsset(models["Auto"+i.ToString("00")]);
@@ -216,12 +274,16 @@ public sealed partial class RivageDemo : MonoBehaviour {
     void OnApplicationFocus(bool focus){if(!focus){ResetTouch();Save();}}
     void ResetTouch(){left=right=-1;move=look=Vector2.zero;}
     void Update(){
-        if(!ready)return;
+        if(!ready||failure!="")return;
+        try{Frame();}
+        catch(System.Exception e){Problem("Partie",e);}
+    }
+    void Frame(){
         InputFrame();
         float dt=Mathf.Min(Time.deltaTime,.07f);
         if(menu==""){Economy(dt);Locomotion(dt);Missions(dt);}
         rolling=Mathf.Lerp(rolling,Time.unscaledDeltaTime,.045f);
-        if(d.resolution==1&&menu==""&&(adaptTime+=dt)>3){
+        if(scene&&d.resolution==1&&menu==""&&(adaptTime+=dt)>3){
             adaptTime=0;
             if(rolling*d.fps>1.16f&&pixels>730)ResolutionHeight(Mathf.Max(720,pixels-180));
             else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Mathf.Min(2160,Screen.height),pixels+180));
@@ -236,9 +298,11 @@ public sealed partial class RivageDemo : MonoBehaviour {
             bool visible=(npc.position-Pos).sqrMagnitude<1156;
             if(visible!=npc.gameObject.activeSelf)npc.gameObject.SetActive(visible);
         }
+        if(sky){
         sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,0));
         sky.SetColor("_Horizon",view.backgroundColor);
         sky.SetVector("_SunDir",-RenderSettings.sun.transform.forward);
-        finish.SetVector("_Weather",new Vector4(Inside?0:d.weather,light,d.blur?Mathf.Abs(speed)*.00044f:0,Time.time));
+        }
+        if(finish)finish.SetVector("_Weather",new Vector4(Inside?0:d.weather,light,d.blur?Mathf.Abs(speed)*.00044f:0,Time.time));
     }
 }

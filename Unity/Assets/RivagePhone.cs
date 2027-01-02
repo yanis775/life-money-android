@@ -14,7 +14,7 @@ public sealed partial class RivageDemo {
     struct Tap {public Rect r;public Action fn;}
     readonly List<Tap> taps=new List<Tap>();
     void Notify(string msg){notice=msg;expires=Time.unscaledTime+4;}
-    string Money(float v)=>v.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))+" €";
+    string Money(float v)=>v.ToString("N0",System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ")+" €";
     void Menu(string title){menu=title;page=0;ResetTouch();taps.Clear();}
     void InputFrame(){
         for(int i=0;i<Input.touchCount;i++){
@@ -126,7 +126,7 @@ public sealed partial class RivageDemo {
                 Row(1,"Hauteur de rendu",("720p",()=>SetRes(0)),("Adaptatif",()=>SetRes(1)),("1440p",()=>SetRes(2)));
                 Row(2,"4K maximum, selon le format d’écran",("UHD fixe",()=>SetRes(3)));
                 Row(3,"Ombres et distance",("Économie",()=>SetLevel(0)),("Équilibré",()=>SetLevel(1)),("Élevé",()=>SetLevel(2)));
-                Row(4,$"{scene.width} × {scene.height}   •   {d.fps} i/s visées",("Flou "+(d.blur?"oui":"non"),()=>{d.blur=!d.blur;Save();}));break;
+                Row(4,$"{(scene?scene.width:Screen.width)} × {pixels}   •   {d.fps} i/s visées",("Flou "+(d.blur?"oui":"non"),()=>{d.blur=!d.blur;Save();}));break;
             case "Atelier":Assembly();break;
             case "Carte":Map(true);break;
         }
