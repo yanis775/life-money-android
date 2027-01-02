@@ -70,7 +70,7 @@ fi
 mkdir -p "$WORK/world-data"
 XDG_DATA_HOME="$WORK/world-data" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a "$EDITOR" --rendering-method gl_compatibility --audio-driver Dummy --path "$PROJECT" --script res://tools/export_city.gd -- "$OUTPUT/Unity/Assets/RivageData" 2>&1 | tee "$OUTPUT/world.log"
 grep -q "RIVAGE_SETS 106" "$OUTPUT/world.log"
-if grep -E "SCRIPT ERROR|Parse Error" "$OUTPUT/world.log"; then exit 1; fi
+if grep -Ei "SCRIPT ERROR|Parse Error|shader compilation failed|SHADER ERROR" "$OUTPUT/world.log"; then exit 1; fi
 python3 "$PROJECT/tools/validate_city.py" "$OUTPUT/Unity/Assets" | tee -a "$OUTPUT/world.log"
 mkdir -p "$WORK/check-data"
 XDG_DATA_HOME="$WORK/check-data" "$EDITOR" --headless --path "$PROJECT" --script res://tools/check_fleet.gd 2>&1 | tee "$OUTPUT/fleet-test.log"

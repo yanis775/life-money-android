@@ -1,5 +1,9 @@
 shader_type sky;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+render_mode disable_fog;
+#else
 render_mode use_half_res_pass, disable_fog;
+#endif
 uniform sampler2D park_light : source_color, filter_linear, repeat_enable;
 uniform bool use_park=false;
 uniform float daylight : hint_range(0.0,1.0) = 1.0;
@@ -103,7 +107,13 @@ void sky() {
 			float horizon=exp(-max(0.,ray.y)*10.)*smoothstep(-.05,.08,ray.y);
 			float gleam=pow(max(0.,dot(ray,normalize(sun_direction))),14.);
 			base+=horizon*daylight*(vec3(.065,.067,.073)+gleam*vec3(.27,.145,.061));
+			#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+			// GLES has no separate half-resolution sky buffer on this renderer.
+			vec4 direct_cloud=cloud_volume(ray);
+			COLOR=mix(base,direct_cloud.rgb,direct_cloud.a);
+			#else
 			COLOR=mix(base,HALF_RES_COLOR.rgb,HALF_RES_COLOR.a);
+			#endif
 		}
 	}
 }
