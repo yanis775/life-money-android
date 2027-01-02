@@ -67,6 +67,9 @@ func fit_motion(parent:Node3D,model:Node3D)->bool:
 		for index in range(part.mesh.get_surface_count()):
 			var mat:=ShaderMaterial.new()
 			mat.shader=preload("res://shaders/stride.gdshader")
+			mat.set_shader_parameter("height_tex",load("res://textures/fabric_height.png"))
+			mat.set_shader_parameter("weave_tex",load("res://textures/fabric_albedo.png"))
+			mat.set_shader_parameter("fabric_orm",load("res://textures/fabric_orm.png"))
 			var original:=part.get_active_material(index) as BaseMaterial3D
 			if original!=null:
 				mat.set_shader_parameter("base_color",original.albedo_color)

@@ -1,5 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled;
+uniform sampler2D height_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D weave_tex : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D fabric_orm : repeat_enable, filter_linear_mipmap;
+varying vec2 garment_uv;
+varying float skin_mask;
+varying float woven;
+varying float crease;
 uniform vec4 joints;
 uniform vec4 arms;
 uniform vec2 ankles;
@@ -21,6 +28,12 @@ void vertex(){
 	vec3 p=VERTEX;
 	vec3 n=NORMAL;
 	float h=p.y;
+	skin_mask=UV2.x;
+	woven=UV2.y;
+	garment_uv=vec2(p.x+p.z*.61,p.y)*2.1;
+	float relief=textureLod(height_tex,garment_uv,1.).r-.5;
+	p+=n*(relief*.009*woven);
+	crease=1.-.19*exp(-abs(h-1.465)*45.)-.12*exp(-abs(h-.99)*64.);
 	float id=floor(UV.x*4.+.5);
 	float side=mod(id+1.,2.);
 	if(id>.5 && id<2.5){
@@ -62,6 +75,13 @@ void fragment(){
 	if(textured){tint*=texture(cloth,UV);}
 	if(painted){tint*=COLOR;}
 	if(tint.a<.32){discard;}
-	ALBEDO=tint.rgb;
-	ROUGHNESS=.72;
+	vec3 orm=texture(fabric_orm,garment_uv).rgb;
+	vec3 weave=texture(weave_tex,garment_uv).rgb;
+	float grazing=1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	// Mobile approximation for diffuse light transmitted through warm skin.
+	BACKLIGHT=skin_mask*vec3(.24,.077,.042)*(.44+.56*grazing);
+	ALBEDO=tint.rgb*mix(vec3(1.),vec3(.53)+weave,woven);
+	AO=crease*mix(1.,orm.r,woven);
+	ROUGHNESS=mix(.72,orm.g,woven)-.19*skin_mask;
+	SPECULAR=.32+.06*skin_mask;
 }

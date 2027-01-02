@@ -98,7 +98,10 @@ def build(name,n,seed):
         rough=.88+.09*grain;ao=.85+.15*np.clip(ridges,0,1)
     else: # woven clothing
         weave=np.sin(xx*n*np.pi/2)*np.sin(yy*n*np.pi/2)
-        h=.10*weave+.17*grain
+        folds=np.sin(yy*34+3*coarse+1.6*np.sin(xx*12))*.18+.5
+        height=np.clip(folds+.29*(fine-.5)+.07*weave,0,1)
+        Image.fromarray((height*255).astype('uint8')).save(OUT/'fabric_height.png')
+        h=.10*weave+.17*grain+.6*folds
         a=rgb([.72,.72,.72],weave*.055+(coarse-.5)*.10)
         rough=.88+.07*grain;ao=.92+.05*grain
     save_material(name,a,h,rough,ao,normal=2.0 if name in ("brick","roof","bark") else 1.45)

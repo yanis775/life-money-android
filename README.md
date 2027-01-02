@@ -22,3 +22,5 @@ V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree 
 2.7.0 — Toutes les maisons des voisins sont accessibles. Le receleur propose une adresse rare tous les deux jours et cinq paliers de temps. Nox accorde 75 s ou 100 s avec un véhicule temporaire à partir de 90 m.
 
 2.8.0 — Six contrats de vente par jour chez le receleur ou Nox. Logements sur deux niveaux, six meubles à fouiller, un objet au rez-de-chaussée et deux à l’étage.
+
+2.9.0 — Joueur détaillé, relief des vêtements, lumière transmise par la peau simulée sur mobile, ciel HDRI et brume volumétrique le matin et sous la pluie en Ultra. Projet Unity séparé pour le maillage statique du joueur. Le jeu reste sous Godot.

@@ -217,6 +217,19 @@ func _run() -> void:
 		push_error("Underground test failed")
 		quit(1)
 		return
+	game.town.update_weather(7.0,0,2,game.player.position)
+	if not game.town.optics.mist.visible or not game.town.sky_mat.get_shader_parameter("use_park"):
+		quit(1)
+		return
+	game.town.update_weather(7.0,2,1,game.player.position)
+	if game.town.optics.mist.visible:
+		quit(1)
+		return
+	var height_tex:=game.avatar.surfaces[0].get_shader_parameter("height_tex") as Texture2D
+	if height_tex==null or height_tex.get_width()!=512:
+		quit(1)
+		return
+	print("REALISM_OK height map, mist profiles, HDR sky, skin and fabric")
 	print("CITY_TESTS_OK • carte étendue, PBR, déplacement et caméra indépendants")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()>0 and args[0]=="capture":
@@ -242,7 +255,7 @@ func _run() -> void:
 			return
 		print("OPTICS_OK ",reflected.get_size())
 		var output: String=args[1] if args.size()>1 else "user://city-preview.png"
-		game.clock=15.8
+		game.clock=8.0
 		game.camera_yaw=0.0
 		game.camera_pitch=.16
 		game.person.rotation.y=0.0

@@ -95,6 +95,11 @@ void sky() {
 			vec3 radiance=min(texture(park_light,coords).rgb,vec3(3.2));
 			COLOR=use_park ? mix(base,radiance,.48*daylight*(1.0-cloudiness*.6)) : base;
 		} else {
+			if(use_park && ray.y>.07){
+				vec2 uv=vec2(atan(ray.x,-ray.z)/6.2831853+.5,acos(clamp(ray.y,-1.,1.))/3.14159265);
+				vec3 sky_photo=min(texture(park_light,uv).rgb,vec3(3.));
+				base=mix(base,sky_photo,.22*daylight*smoothstep(.07,.38,ray.y)*(1.-cloudiness));
+			}
 			COLOR=mix(base,HALF_RES_COLOR.rgb,HALF_RES_COLOR.a);
 		}
 	}

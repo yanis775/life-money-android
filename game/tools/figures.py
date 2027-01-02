@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from math import sin,cos,pi
 def generate(path,variant):
-    vertices=[]; colours=[]; faces=[]; tags=[]; region=0
+    vertices=[]; colours=[]; faces=[]; tags=[]; materials=[]; region=0
     rng=np.random.default_rng(515+variant)
     skin=['b37653','86543e','d29a78'][variant]
     cloth=['285564','a46339','64745b'][variant]
@@ -12,12 +12,25 @@ def generate(path,variant):
     hair=['261d1b','1d1716','4a2d21'][variant]
     dark='22252b'; ivory='dfdfd4'; boot='443830'
     def loft(rows,col,n=20,fabric=False):
+        if variant==0:
+            # Add curved cross sections between the original tailoring landmarks.
+            n*=2
+            old=np.asarray(rows)
+            rows=[]
+            for j in range(len(old)-1):
+                a,b=old[j:j+2]
+                mid=(a+b)*.5+(a-old[max(0,j-1)]+b-old[min(len(old)-1,j+2)])*.0625
+                mid[0]=(a[0]+b[0])*.5
+                mid[1:3]=np.maximum(.00001,mid[1:3])
+                rows.extend([a,mid])
+            rows.append(old[-1])
         start=len(vertices)
         c=(np.array(list(bytes.fromhex(col)))/255.)**2.2
         for j,(y,w,d,x,z) in enumerate(rows):
             for i in range(n):
                 a=2*pi*i/n
                 k=1+(.022*sin(5*a+j*.9)+.011*cos(9*a-j) if fabric else 0)
+                materials.append((float(col==skin),float(col in [cloth,pants])))
                 tags.append((region*.25,0.))
                 vertices.append([x+w*cos(a)*k,y,z+d*sin(a)*k])
                 colours.append(np.clip(c*(.96+.04*cos(a*3)+rng.uniform(-.046,.046)),0,1))
@@ -68,19 +81,33 @@ def generate(path,variant):
         oval(.245*side,.818,.093,.014,.042,.016,skin)
         for k in range(4):oval(.27*side,.756+.004*abs(k-2),.028+.018*k,.016,.036,.01,skin,8)
         region=0
+    if variant==0:
+        # Raised pocket flaps, welt seams, boot soles and metal studs.
+        for side in (-1,1):
+            loft([(1.206,.052,.007,side*.098,.116),(1.274,.053,.008,side*.098,.122)],cloth,12)
+            loft([(1.256,.055,.006,side*.098,.13),(1.279,.055,.005,side*.098,.13)],dark,10)
+            oval(side*.098,1.261,.137,.005,.005,.003,'cdaf68',8)
+            region=1 if side<0 else 2
+            loft([(.022,.074,.15,side*.102,.05),(.03,.074,.15,side*.102,.05)],dark,18)
+            for k in range(4):
+                oval(side*.102,.095-.005*k,.091+.015*k,.05,.003,.004,ivory,8)
+            region=0
+        for y in [1.035,1.09,1.15,1.21,1.27,1.33]:
+            oval(0,y,-.132,.003,.015,.003,dark,8)
+    assert len(vertices)<65535
     v=np.asarray(vertices,dtype='<f4'); f=np.asarray(faces,dtype='<u2')
     normals=np.zeros_like(v)
     cross=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]])
     for i in range(3):np.add.at(normals,f[:,i],cross)
     normals/=np.maximum(1e-10,np.linalg.norm(normals,axis=1,keepdims=True))
     mesh=[]; views=[]; buf=b''
-    for arr in [v,normals,np.asarray(colours,dtype='<f4'),f.ravel(),np.asarray(tags,dtype='<f4')]:
+    for arr in [v,normals,np.asarray(colours,dtype='<f4'),f.ravel(),np.asarray(tags,dtype='<f4'),np.asarray(materials,dtype='<f4')]:
         idx=len(views)
         views.append(dict(buffer=0,byteOffset=len(buf),byteLength=arr.nbytes))
-        mesh.append(dict(bufferView=idx,componentType=5123 if idx==3 else 5126,count=len(arr),type='SCALAR' if idx==3 else 'VEC2' if idx==4 else 'VEC3'))
+        mesh.append(dict(bufferView=idx,componentType=5123 if idx==3 else 5126,count=len(arr),type='SCALAR' if idx==3 else 'VEC2' if idx>=4 else 'VEC3'))
         buf+=arr.tobytes();buf+=bytes(-len(buf)%4)
     mesh[0].update(min=v.min(axis=0).tolist(),max=v.max(axis=0).tolist())
-    doc=dict(asset=dict(version='2.0'),scene=0,scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name='Outfit')],meshes=[dict(primitives=[dict(attributes={'POSITION':0,'NORMAL':1,'COLOR_0':2,'TEXCOORD_0':4},indices=3,material=0)])],materials=[dict(pbrMetallicRoughness=dict(metallicFactor=0,roughnessFactor=.73),doubleSided=True)],buffers=[dict(byteLength=len(buf))],bufferViews=views,accessors=mesh)
+    doc=dict(asset=dict(version='2.0'),scene=0,scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name='Outfit')],meshes=[dict(primitives=[dict(attributes={'POSITION':0,'NORMAL':1,'COLOR_0':2,'TEXCOORD_0':4,'TEXCOORD_1':5},indices=3,material=0)])],materials=[dict(pbrMetallicRoughness=dict(metallicFactor=0,roughnessFactor=.73),doubleSided=True)],buffers=[dict(byteLength=len(buf))],bufferViews=views,accessors=mesh)
     js=json.dumps(doc).encode();js+=b' '*(-len(js)%4)
     path.write_bytes(struct.pack('<4sIIII',b'glTF',2,28+len(js)+len(buf),len(js),0x4e4f534a)+js+struct.pack('<I4s',len(buf),b'BIN\0')+buf)
     print('PERSON_OK',path.name,len(v),len(f),np.ptp(v,axis=0))

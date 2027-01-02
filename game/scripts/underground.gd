@@ -245,6 +245,7 @@ func start(i:int)->void:
 		previous_pitch=g.camera_pitch
 		build_room()
 		g.town.rain.emitting=false
+		g.town.optics.mist.hide()
 		g.has_target=false
 		g.minimap.hide()
 		g.car_button.hide()

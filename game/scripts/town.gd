@@ -671,7 +671,7 @@ func _setup_sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-35,0)
 	sun.shadow_enabled = true
-	sun.shadow_blur=1.35
+	sun.shadow_blur=1.65
 	sun.directional_shadow_split_1=.065
 	sun.directional_shadow_split_2=.20
 	sun.directional_shadow_split_3=.49
@@ -726,6 +726,11 @@ func update_weather(clock: float,weather: int,quality: int,position_player: Vect
 	environment.fog_depth_curve=1.55
 	environment.fog_light_color=Color(.27,.34,.45).lerp(Color(.72,.79,.87),daylight)
 	var wet: bool=weather==2
+	var morning:=1.0-smoothstep(.35,2.4,absf(clock-7.1))
+	optics.mist.visible=quality==2 and position_player.x<160 and (wet or morning>.02)
+	optics.volume_mat.set_shader_parameter("density",.018 if wet else .012*morning)
+	optics.volume_mat.set_shader_parameter("sun_dir",direction)
+	optics.volume_mat.set_shader_parameter("tint",environment.fog_light_color)
 	turf.set_shader_parameter("wet",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("wetness",1.0 if wet else 0.0)
 	road_finish.set_shader_parameter("detailed",quality==2)

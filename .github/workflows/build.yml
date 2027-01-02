@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - game/**
+      - Unity/**
       - .github/workflows/build.yml
 
 permissions:
@@ -56,3 +57,10 @@ jobs:
           name: Apercu-ville
           path: output/city-preview.png
           if-no-files-found: ignore
+
+      - name: Modèle du joueur pour Unity
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rivage-Unity
+          path: output/Unity/
+          if-no-files-found: error

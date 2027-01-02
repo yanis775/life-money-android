@@ -6,10 +6,24 @@ var water: ShaderMaterial
 var beams: Array[MeshInstance3D]=[]
 var haze:=ShaderMaterial.new()
 var grade:=GradientTexture1D.new()
+var mist:=MeshInstance3D.new()
+var volume_mat:=ShaderMaterial.new()
 var reflecting:=false
 var center:=Vector3.ZERO
 
 func setup(t) -> void:
+	var screen:=QuadMesh.new()
+	screen.size=Vector2(2,2)
+	mist.mesh=screen
+	mist.layers=2
+	mist.extra_cull_margin=1000
+	mist.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	volume_mat.shader=preload("res://shaders/mist.gdshader")
+	volume_mat.render_priority=5
+	volume_mat.set_shader_parameter("turbulence",load("res://textures/road_weather.png"))
+	mist.material_override=volume_mat
+	mist.hide()
+	t.add_child(mist)
 	pond=t.pond
 	center=pond.global_position
 	water=pond.material_override

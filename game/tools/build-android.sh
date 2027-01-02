@@ -54,6 +54,8 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
 python3 "$PROJECT/tools/generate_textures.py" | tee "$OUTPUT/materials.log"
 python3 "$PROJECT/tools/v2_assets.py" | tee -a "$OUTPUT/materials.log"
+cp -R "$PROJECT/../Unity" "$OUTPUT/Unity"
+python3 "$PROJECT/tools/unity_mesh.py" "$PROJECT/people/player.glb" "$OUTPUT/Unity/Assets" | tee -a "$OUTPUT/materials.log"
 test "$(grep -c ATLAS_OK "$OUTPUT/materials.log")" -eq 2
 test "$(grep -c PERSON_OK "$OUTPUT/materials.log")" -eq 3
 grep -q MOCAP_OK "$OUTPUT/materials.log"
@@ -82,6 +84,7 @@ grep -q "MOTION_OK" "$OUTPUT/city-test.log"
 grep -q "ORBIT_OK" "$OUTPUT/city-test.log"
 grep -q "UNDERGROUND_OK" "$OUTPUT/city-test.log"
 grep -q "DUPLEX_OK" "$OUTPUT/city-test.log"
+grep -q "REALISM_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then
   echo "Erreur détectée au démarrage du jeu." >&2
