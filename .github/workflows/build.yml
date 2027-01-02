@@ -58,9 +58,16 @@ jobs:
           path: output/city-preview.png
           if-no-files-found: ignore
 
-      - name: Modèle du joueur pour Unity
+      - name: Projet Unity de Rivage
         uses: actions/upload-artifact@v4
         with:
           name: Rivage-Unity
           path: output/Unity/
+          if-no-files-found: error
+
+      - name: Modèles 3D autonomes
+        uses: actions/upload-artifact@v4
+        with:
+          name: Modeles-3D
+          path: output/Modeles/
           if-no-files-found: error

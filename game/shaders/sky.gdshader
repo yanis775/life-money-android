@@ -100,6 +100,9 @@ void sky() {
 				vec3 sky_photo=min(texture(park_light,uv).rgb,vec3(3.));
 				base=mix(base,sky_photo,.22*daylight*smoothstep(.07,.38,ray.y)*(1.-cloudiness));
 			}
+			float horizon=exp(-max(0.,ray.y)*10.)*smoothstep(-.05,.08,ray.y);
+			float gleam=pow(max(0.,dot(ray,normalize(sun_direction))),14.);
+			base+=horizon*daylight*(vec3(.065,.067,.073)+gleam*vec3(.27,.145,.061));
 			COLOR=mix(base,HALF_RES_COLOR.rgb,HALF_RES_COLOR.a);
 		}
 	}

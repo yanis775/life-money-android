@@ -24,3 +24,5 @@ V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree 
 2.8.0 — Six contrats de vente par jour chez le receleur ou Nox. Logements sur deux niveaux, six meubles à fouiller, un objet au rez-de-chaussée et deux à l’étage.
 
 2.9.0 — Joueur détaillé, relief des vêtements, lumière transmise par la peau simulée sur mobile, ciel HDRI et brume volumétrique le matin et sous la pluie en Ultra. Projet Unity séparé pour le maillage statique du joueur. Le jeu reste sous Godot.
+
+3.0.0 — Finitions des façades, véhicules, routes, ciel et logements. Les artefacts Rivage-Unity et Modeles-3D contiennent respectivement le projet de modélisation et les 106 maillages GLB des décors et des véhicules. Voir Unity/README.md.

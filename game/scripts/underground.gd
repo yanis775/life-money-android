@@ -449,6 +449,13 @@ func build_room()->void:
 			t.box(room,Vector3(-2*side,y+3.0,zside*gap),Vector3(.19,.8,2.24),m.wood,true)
 			t.box(room,Vector3(-5*side,y+1.86,zside*7.72),Vector3(3,1.6,.08),m.glass)
 			t.box(room,Vector3(-5*side,y+1.86,zside*7.65),Vector3(.07,1.62,.06),m.frame)
+			# Window trim, pelmet, folded curtains and foot moulding.
+			t.box(room,Vector3(-5*side,y+.99,zside*7.58),Vector3(3.38,.085,.38),m.wood)
+			t.box(room,Vector3(-5*side,y+2.86,zside*7.56),Vector3(3.96,.07,.07),m.metal)
+			for edge in [-1,1]:
+				for fold in range(4):
+					t.box(room,Vector3((-5+edge*(1.46+.12*fold))*side,y+1.72,zside*(7.51+.055*(fold%2))),Vector3(.137,2.21,.085),m.fabric)
+			t.box(room,Vector3(-4.9*side,y+.08,zside*7.74),Vector3(5.75,.16,.07),m.frame)
 			t.box(room,Vector3(-4.9*side,y+.016,zside*3.7),Vector3(3,.03,3.3),accent)
 			var light:=OmniLight3D.new()
 			light.position=Vector3(-3.1*side,y+2.9,zside*3.8)
@@ -466,6 +473,9 @@ func build_room()->void:
 		t.box(room,Vector3(-4.9*side,y+1.7,0),Vector3(5.8,3.4,.17),accent,true)
 		t.box(room,Vector3(1.5*side,y+.02,0),Vector3(4.5,.04,5.8),accent)
 		var hall:=OmniLight3D.new()
+		t.cylinder(room,Vector3(2*side,y+3.26,0),.06,.32,m.metal)
+		t.cylinder(room,Vector3(2*side,y+3.09,0),.41,.15,m.lamp)
+		t.box(room,Vector3(0,y+.09,-7.72),Vector3(9.8,.18,.12),m.wood)
 		hall.position=Vector3(3*side,y+3,0)
 		hall.omni_range=10
 		hall.light_energy=2

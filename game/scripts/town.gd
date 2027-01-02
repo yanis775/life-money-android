@@ -321,6 +321,13 @@ func house(p: Vector3,rot: float,tall: bool) -> void:
 		gutter.rotation.x=PI/2
 		var pipe:=cylinder(n,Vector3(side*3.50,height/2,-2.62),0.055,height,mats.metal)
 		pipe.visibility_range_end=36
+	# Terracotta ridge caps and recessed soffit boards.
+	var tiles:Array[Transform3D]=[]
+	for ridge in range(19):
+		tiles.append(Transform3D(Basis.IDENTITY,Vector3(0,height+1.32,-3.15+.35*ridge)))
+	multibox(n,Vector3(.32,.115,.33),mats.roof,tiles,40)
+	for side in [-1,1]:
+		box(n,Vector3(side*3.48,height+.005,0),Vector3(.17,.18,6.59),mats.wood)
 	_finish_windows(n)
 	_gable(n,height,facade)
 	box(n,Vector3(1.9,height+1.0,-1.7),Vector3(0.65,1.25,0.65),mats.brick)
@@ -574,6 +581,19 @@ func car_model(col: Color, model: int=0) -> Node3D:
 	for i in range(3):
 		box(root,Vector3(0,.27+i*.05,-length*.523),Vector3(width*.65,.014,.025),mats.metal)
 	box(root,Vector3(0,0.42,length*.508),Vector3(.47,.13,.06),mats.frame)
+	# Rear diffuser fins, exhaust bezels and a fine steering-wheel emblem.
+	var fins:Array[Transform3D]=[]
+	for k in range(-3,4):
+		fins.append(Transform3D(Basis.IDENTITY,Vector3(k*.115,.171,length*.477)))
+	multibox(root,Vector3(.025,.107,.36),mats.rubber,fins,24)
+	for side in [-1,1]:
+		var end:=Vector3(side*width*.295,.222,length*.53)
+		var surround:=cylinder(root,end,.066,.136,mats.metal)
+		surround.rotation.x=PI/2
+		var bore:=cylinder(root,end+Vector3(0,0,.07),.051,.012,mats.rubber)
+		bore.rotation.x=PI/2
+	var badge:=cylinder(root,Vector3(0,belt*.63,-length*.512),.045,.025,mats.metal)
+	badge.rotation.x=PI/2
 	var plate:=Label3D.new()
 	plate.text="LM • %03d" % (model+107)
 	plate.font_size=28

@@ -35,7 +35,10 @@ void fragment(){
 	}
 	ALBEDO=paint*(.79+.41*stain.g)*(1.0-.17*wear)*(1.0-.48*damp-.15*wetness);
 	ALBEDO=mix(ALBEDO,vec3(.085,.062,.035),edge*stain.b*.48);
-	AO=orm.r;
+	// Broken aggregate collects near the kerb, with faded rubber in the wheel paths.
+	float aggregate=smoothstep(.57,.74,texture(weather_map,world*.52).b)*edge;
+	ALBEDO*=1.0-.17*aggregate-.045*tracks;
+	AO=orm.r*(1.0-.14*edge);
 	ROUGHNESS=mix(max(.38,orm.g-.13*wear-.22*wetness),.085,puddle);
 	NORMAL_MAP=mix(bump,vec3(.5+ripple,1.0),puddle*.96);
 	NORMAL_MAP_DEPTH=.65;
