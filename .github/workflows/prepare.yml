@@ -1,0 +1,46 @@
+name: Préparer les ressources Unity
+on:
+  push:
+    branches: [unity-android]
+    paths: ['.github/workflows/prepare.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rivage-Unity
+          run-id: 53279366440
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rivage
+      - name: Importer uniquement les modèles et les textures de la version 3.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/rivage/Assets"
+          dest=Unity/Assets/Resources
+          mkdir -p "$dest"/{RivageData,Surfaces}
+          cp "$src/Rivage.bytes" "$dest/"
+          cp "$src/RivageData/Ville.bytes" "$src/RivageData/Index.json" "$dest/RivageData/"
+          cp "$src/Surfaces/"*.png "$dest/Surfaces/"
+          python3 - <<'PY'
+          import json,struct,pathlib
+          p=pathlib.Path('Unity/Assets/Resources')
+          entries=json.loads((p/'RivageData/Index.json').read_text())['sets']
+          assert entries[0]['count']==21614 and entries[0]['id']=='Ville'
+          assert struct.unpack_from('<I',(p/'RivageData/Ville.bytes').read_bytes())[0]==2903
+          assert struct.unpack_from('<I',(p/'Rivage.bytes').read_bytes())[0]==33184
+          assert len(list((p/'Surfaces').glob('*.png')))==36
+          print("CITY_READY 21614 parts and 36 PBR maps")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$dest"
+          if ! git diff --cached --quiet; then
+            git commit -m "Ajouter les ressources vérifiées de Rivage à la scène mobile"
+            git push origin HEAD:refs/heads/unity-android
+          fi

@@ -1,17 +1,13 @@
 using System.IO;
 using UnityEngine;
-using UnityEditor;
+
 using UnityEngine.Rendering;
 
 public static class RivagePlayer
 {
-    const string MeshPath = "Assets/Rivage.asset";
-    const string MaterialPath = "Assets/Rivage.mat";
-
-    [MenuItem("Life Money/Creer le personnage")]
-    public static void Build()
+    public static GameObject Build()
     {
-        using (var file = new BinaryReader(File.OpenRead(Path.Combine(Application.dataPath, "Rivage.bytes"))))
+        using (var file = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Rivage").bytes)))
         {
             int n = file.ReadInt32(), count = file.ReadInt32();
             if(n < 1 || n > 100000 || count % 3 != 0 || count > 1000000) throw new InvalidDataException();
@@ -33,10 +29,7 @@ public static class RivagePlayer
                 faces[i+2]=file.ReadUInt16();
                 faces[i+1]=file.ReadUInt16();
             }
-            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshPath);
-            bool fresh = mesh == null;
-            if(fresh) mesh=new Mesh();
-            mesh.Clear();
+            Mesh mesh=new Mesh();
             mesh.name="Rivage";
             mesh.indexFormat=n>65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.vertices=points;
@@ -46,22 +39,11 @@ public static class RivagePlayer
             mesh.triangles=faces;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            if(fresh) AssetDatabase.CreateAsset(mesh, MeshPath);
-            else EditorUtility.SetDirty(mesh);
-            var shader=Shader.Find("LifeMoney/Rivage");
-            if(shader==null) throw new InvalidDataException("Shader Rivage manquant");
-            var mat=AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-            if(!mat)
-            {
-                mat=new Material(shader);
-                AssetDatabase.CreateAsset(mat,MaterialPath);
-            }
+            var mat=new Material(Resources.Load<Shader>("RivagePlayer"));
             var actor=new GameObject("Rivage");
             actor.AddComponent<MeshFilter>().sharedMesh=mesh;
             actor.AddComponent<MeshRenderer>().sharedMaterial=mat;
-            Selection.activeObject=PrefabUtility.SaveAsPrefabAsset(actor,"Assets/Rivage.prefab");
-            Object.DestroyImmediate(actor);
-            AssetDatabase.SaveAssets();
+            return actor;
         }
     }
 }
