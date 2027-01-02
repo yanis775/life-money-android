@@ -16,7 +16,7 @@ public sealed partial class RivageDemo {
         street.Tick(Pos,Inside?1:daylight,d.quality);
         if(noProbe)return;
         try{
-            bool active=d.quality==2&&!Inside;
+            bool active=d.quality>=2&&!Inside;
             if(surroundings)surroundings.enabled=active;
             if(!active||menu!=""||Time.time<nextProbe)return;
             if(!surroundings){
@@ -25,13 +25,18 @@ public sealed partial class RivageDemo {
                 surroundings.mode=ReflectionProbeMode.Realtime;
                 surroundings.refreshMode=ReflectionProbeRefreshMode.ViaScripting;
                 surroundings.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
-                surroundings.resolution=128;
+                surroundings.resolution=d.quality==3?256:128;
                 surroundings.size=new Vector3(220,100,220);
                 surroundings.nearClipPlane=.5f;surroundings.farClipPlane=58;
                 surroundings.shadowDistance=0;surroundings.hdr=false;
                 surroundings.cullingMask=~(1<<2);
             }
             if(captureId>=0&&!surroundings.IsFinishedRendering(captureId))return;
+            int desired=d.quality==3?256:128;
+            if(surroundings.resolution!=desired){
+                surroundings.resolution=desired;captureId=-1;
+            }
+            surroundings.farClipPlane=d.quality==3?102:58;
             if(captureId>=0&&(surroundings.transform.position-Pos).sqrMagnitude<100&&Time.time<nextProbe+5)return;
             surroundings.transform.position=Pos+Vector3.up*2.35f;
             captureId=surroundings.RenderProbe();

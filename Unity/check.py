@@ -57,7 +57,7 @@ for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
 game=(assets/'RivageDemo.cs').read_text()
 assert 'GameObject.CreatePrimitive' not in game
 assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
-print('Rivage 3.3.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+print('Rivage 3.4.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
 for name in ['grass','brick','concrete','plaster','roof','bark']:
     for suffix in ['normal','albedo','orm']:
         path=assets/'Resources/Surfaces'/(name+'_'+suffix+'.png')
@@ -79,4 +79,15 @@ assert math.hypot(300,300)+7<480 and '22:480' in game
 assert 'RivageMeadow.Draw(view,' in game and 'TestPlanesAABB' in meadow
 assert 'MeshInstanced' in meadow and 'batch.Length' in meadow
 assert (assets/'Resources/Surfaces/fabric_normal.png').is_file()
-print("Rivage 3.3 - portée, herbe et relief textile vérifiés")
+print("Rivage 3.4 - portée, herbe et relief textile vérifiés")
+phone=(assets/'RivagePhone.cs').read_text()
+career=(assets/'RivageEconomy.cs').read_text()
+assert all(f'SetRate({n})' in phone for n in (30,45,60,120))
+assert all(f'SetLevel({n})' in phone for n in range(4))
+assert 'd.fps=120;d.quality=3;d.shortView=false;d.resolution=1;d.blur=false;' in phone
+assert 'Application.targetFrameRate=d.fps;' in game and 'ApplyRate();Save();' in phone
+assert 'JsonUtility.ToJson(d)' in career and 'JsonUtility.FromJson<SaveData>' in career
+assert 'quality>=2' in (assets/'RivageLight.cs').read_text()
+assert 'quality==3?1.25f' in meadow
+assert 'resolveEdges(uv,col)' in (assets/'Resources/RivageFinish.shader').read_text()
+print("Ultra 120 - réglages et chemins de sauvegarde présents")

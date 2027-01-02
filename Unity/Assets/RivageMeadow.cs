@@ -80,7 +80,7 @@ public static class RivageMeadow {
         GeometryUtility.CalculateFrustumPlanes(cam,planes);
         Vector3 eye=cam.transform.position;eye.y=.1f;
         for(int k=0;k<3;k++){
-            float end=ends[k]*(limited?.4f:quality==2?1:.7f);
+            float end=ends[k]*(limited?.4f:quality==3?1.25f:quality==2?1:.7f);
             mats[k].SetVector("_Range",new Vector4(end*.48f,end,0,0));
             int n=0;
             foreach(var plot in plots){

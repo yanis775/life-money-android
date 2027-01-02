@@ -201,23 +201,36 @@ public sealed partial class RivageDemo : MonoBehaviour {
         view.farClipPlane=d.shortView?58+d.quality*22:480;
         RenderSettings.fogEndDistance=view.farClipPlane-2;
         RenderSettings.fogStartDistance=d.shortView?view.farClipPlane*.48f:142;
-        QualitySettings.shadowDistance=d.shortView?12+9*d.quality:d.quality==2?68:36;
-        QualitySettings.shadowCascades=d.quality==2?2:0;
-        QualitySettings.shadowResolution=d.quality==2?ShadowResolution.High:ShadowResolution.Medium;
+        QualitySettings.shadowDistance=d.shortView?12+9*d.quality:d.quality==3?90:d.quality==2?68:36;
+        QualitySettings.shadowCascades=d.quality==3?4:d.quality==2?2:0;
+        QualitySettings.shadowResolution=d.quality==3?ShadowResolution.VeryHigh:d.quality==2?ShadowResolution.High:ShadowResolution.Medium;
     }
-    void Quality(){
+    void ApplyRate(){
         Application.targetFrameRate=d.fps;
         QualitySettings.vSyncCount=0;
+        adaptTime=0;
+    }
+    void Quality(){
+        ApplyRate();
+        QualitySettings.anisotropicFiltering=d.quality==3?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
         QualitySettings.shadows=d.quality==0?ShadowQuality.Disable:ShadowQuality.All;
         ApplyView();
-        ResolutionHeight(d.resolution==0?720:d.resolution==1?1080:d.resolution==2?1440:2160);
+        ResolutionHeight(d.resolution==0?720:d.resolution==1?(d.quality==3?Mathf.Min(2160,Screen.height):1080):d.resolution==2?1440:2160);
     }
     void ResolutionHeight(int h){
         int w=Mathf.Min(3840,Mathf.RoundToInt((float)Screen.width*h/Screen.height));
         h=Mathf.RoundToInt(w*(float)Screen.height/Screen.width);
-        if(scene&&w==scene.width&&h==scene.height)return;
-        var next=new RenderTexture(w,h,24);
-        if(!next.Create()){Destroy(next);return;}
+        bool hdr=d.quality==3&&finish!=null&&SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
+        if(scene&&w==scene.width&&h==scene.height&&hdr==(scene.format==RenderTextureFormat.ARGBHalf))return;
+        var next=new RenderTexture(w,h,24,hdr?RenderTextureFormat.ARGBHalf:RenderTextureFormat.Default);
+        if(!next.Create()){
+            Destroy(next);
+            if(!hdr)return;
+            next=new RenderTexture(w,h,24);
+            if(!next.Create()){Destroy(next);return;}
+            hdr=false;
+        }
+        view.allowHDR=hdr;
         if(!output){
             output=new GameObject("Écran").AddComponent<Camera>();
             output.cullingMask=0;output.depth=5;output.clearFlags=CameraClearFlags.SolidColor;
@@ -314,8 +327,11 @@ public sealed partial class RivageDemo : MonoBehaviour {
         rolling=Mathf.Lerp(rolling,Time.unscaledDeltaTime,.045f);
         if(scene&&d.resolution==1&&menu==""&&(adaptTime+=dt)>3){
             adaptTime=0;
-            if(rolling*d.fps>1.16f&&pixels>730)ResolutionHeight(Mathf.Max(720,pixels-180));
-            else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Mathf.Min(2160,Screen.height),pixels+180));
+            // Do not reduce resolution just because Android is limiting the panel.
+            int hz=Screen.currentResolution.refreshRate;
+            int goalRate=hz>0?Mathf.Min(d.fps,hz):d.fps;
+            if(rolling*goalRate>1.16f&&pixels>730)ResolutionHeight(Mathf.Max(720,pixels-180));
+            else if(rolling*goalRate<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Mathf.Min(2160,Screen.height),pixels+180));
         }
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
         Lighting(light);

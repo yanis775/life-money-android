@@ -47,7 +47,22 @@ public sealed partial class RivageDemo {
         float y=107+row*68;
         Fill(new Rect(X,y,940,63),new Color(.14f,.22f,.28f,.58f));
         Label(new Rect(X+15,y,910-buttons.Length*160,63),title,18,null,TextAnchor.MiddleLeft);
-        for(int b=0;b<buttons.Length;b++)Btn(new Rect(X+940-(buttons.Length-b)*160,y+5,151,53),buttons[b].label,buttons[b].fn,b==0,17);
+        for(int b=0;b<buttons.Length;b++)Btn(new Rect(X+940-(buttons.Length-b)*160,y+5,151,53),buttons[b].label,buttons[b].fn,menu=="Réglages"?Selected(row,b):b==0,17);
+    }
+    bool Selected(int row,int b){
+        switch(row){
+            case 0:return d.fps==(b==0?30:b==1?45:b==2?60:120);
+            case 1:return d.resolution==b;
+            case 2:return d.resolution==3;
+            case 3:return d.quality==b;
+            case 4:return d.blur;
+            case 5:return d.shortView==(b==0);
+        }
+        return false;
+    }
+    void Ultra120(){
+        d.fps=120;d.quality=3;d.shortView=false;d.resolution=1;d.blur=false;
+        Quality();Save();Notify("Ultra · 120 i/s visées · résolution adaptative");
     }
     void Pages(int total){
         if(page>0)Btn(new Rect(X,530,155,48),"Précédent",()=>page--);
@@ -122,18 +137,21 @@ public sealed partial class RivageDemo {
                 Row(0,"Vendre "+NAMES[carId]+" ?",("Oui, vendre",()=>{d.owns[carId]=false;foreach(var mesh in cars[carId].GetComponentsInChildren<MeshFilter>())Destroy(mesh.sharedMesh);d.cash+=CAR_PRICES[carId]*.7f;Destroy(cars[carId]);cars[carId]=null;gps=false;zone.SetActive(false);Menu("Collection");Save();}));break;
             case "Réseau":NetworkPage();break;
             case "Réglages":
-                Row(0,"Images par seconde",("30",()=>SetRate(30)),("45",()=>SetRate(45)),("60",()=>SetRate(60)));
+                Row(0,"Images par seconde",("30",()=>SetRate(30)),("45",()=>SetRate(45)),("60",()=>SetRate(60)),("120",()=>SetRate(120)));
                 Row(1,"Hauteur de rendu",("720p",()=>SetRes(0)),("Adaptatif",()=>SetRes(1)),("1440p",()=>SetRes(2)));
                 Row(2,"4K maximum, selon le format d’écran",("UHD fixe",()=>SetRes(3)));
-                Row(3,"Ombres et végétation",("Économie",()=>SetLevel(0)),("Équilibré",()=>SetLevel(1)),("Élevé",()=>SetLevel(2)));
+                Row(3,"Qualité graphique",("Économie",()=>SetLevel(0)),("Équilibré",()=>SetLevel(1)),("Élevé",()=>SetLevel(2)),("Ultra",()=>SetLevel(3)));
                 Row(4,$"{(scene?scene.width:Screen.width)} × {pixels}   •   {d.fps} i/s visées",("Flou "+(d.blur?"oui":"non"),()=>{d.blur=!d.blur;Save();}));
-                Row(5,"Vue du décor · "+(d.shortView?"courte":"maximale"),("Courte",()=>SetView(true)),("Maximale",()=>SetView(false)));break;
+                Row(5,"Vue du décor · "+(d.shortView?"courte":"maximale"),("Courte",()=>SetView(true)),("Maximale",()=>SetView(false)));
+                Btn(new Rect(X,522,285,53),"Ultra 120 · adaptatif",Ultra120,d.fps==120&&d.quality==3&&d.resolution==1&&!d.shortView&&!d.blur);
+                Label(new Rect(X+300,522,640,53),$"{1/rolling:0} i/s mesurées   •   Écran {Screen.currentResolution.refreshRate} Hz",18);
+                break;
             case "Atelier":Assembly();break;
             case "Carte":Map(true);break;
         }
     }
     void SetView(bool limited){d.shortView=limited;ApplyView();Save();}
-    void SetRate(int n){d.fps=n;Quality();Save();}
+    void SetRate(int n){d.fps=n;ApplyRate();Save();}
     void SetRes(int n){d.resolution=n;Quality();Save();}
     void SetLevel(int n){d.quality=n;Quality();Save();}
     void NetworkPage(){
