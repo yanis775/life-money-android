@@ -47,7 +47,7 @@ public static class RivageCity
         m.SetColor("_Tint",c);
         m.SetFloat("_Metal",metal);
         m.SetFloat("_Rough",rough);
-        m.SetFloat("_Surface",label=="canopy"?1:label=="grass"||label=="long_grass"?2:label=="asphalt"?3:label=="glazing"||label=="glass"?4:label=="lacquer"?5:label=="water"?6:label=="window_glow"?7:0);
+        m.SetFloat("_Surface",label=="canopy"?1:label=="grass"||label=="long_grass"?2:label=="asphalt"?3:label=="glazing"||label=="glass"?4:label=="lacquer"?5:label=="water"?6:label=="window_glow"?7:label=="pavement"?8:0);
         string map=Map(label);
         var albedo=Resources.Load<Texture2D>(Surfaces+map+"_albedo");
         if(albedo) {
@@ -79,6 +79,17 @@ public static class RivageCity
             for(int i=0;i<p.Length;i++){
                 pos.Add(pose.MultiplyPoint3x4(p[i]));
                 norm.Add(normal.MultiplyVector(n[i]).normalized);
+            }
+            if(mat.name=="cream"||mat.name=="brick"||mat.name=="concrete"||mat.name=="roof"){
+                var centre=Vector3.zero;
+                for(int i=offset;i<pos.Count;i++)centre+=pos[i];
+                centre/=p.Length;
+                // Keep all roof tiles on a house close in colour.
+                float seed=.5f+.25f*Mathf.Sin(centre.x*.16f+centre.z*.092f)+.25f*Mathf.Cos(centre.z*.21f);
+                float low=pos[offset].y,high=low;
+                for(int i=offset+1;i<pos.Count;i++){low=Mathf.Min(low,pos[i].y);high=Mathf.Max(high,pos[i].y);}
+                var tone=new Vector4(seed,low,high,mat.name=="roof"?2:1);
+                for(int i=offset;i<pos.Count;i++)pane.Add(tone);
             }
             if(mat.name=="glazing"){
                 var size=new Bounds(pos[offset],Vector3.zero);
@@ -113,7 +124,7 @@ public static class RivageCity
         bool interior=e.id.StartsWith("Logement");
         var go=new GameObject(e.title);
         bool city=e.id=="Ville";
-        if(city){RivageMeadow.Reset();RivageLamps.positions.Clear();}
+        if(city){RivageGrove.Reset();RivageMeadow.Reset();RivageLamps.positions.Clear();}
         var wheels=e.id.StartsWith("Auto")?go.AddComponent<RivageWheels>():null;
         float axle=0,half=0;
         if(wheels)wheels.radius=int.Parse(e.id.Substring(4))>=4?.36f:.32f;
@@ -157,6 +168,15 @@ public static class RivageCity
                             hub=wheels.Hub(wheelId,new Vector3(Mathf.Sign(center.x)*half,wheels.radius,Mathf.Sign(center.z)*axle));
                             tr=Matrix4x4.Translate(-hub.localPosition)*tr;
                         }
+                    }
+                    if(city&&(label=="canopy"||label=="bark"||label=="cream"||label=="brick"||label=="teal"||label=="concrete")){
+                        var footprint3D=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);
+                        foreach(var p in shape.p)footprint3D.Encapsulate(tr.MultiplyPoint3x4(p));
+                        if(label=="canopy")RivageGrove.crowns.Add(footprint3D);
+                        bool lowShrub=label=="canopy"&&center.y<.85f;
+                        if(lowShrub||(footprint3D.min.y<.28f&&footprint3D.size.y>1.55f&&
+                            (label=="bark"||Mathf.Min(footprint3D.size.x,footprint3D.size.z)>2)))
+                            RivageGrove.bases.Add(footprint3D);
                     }
                     if(city&&center.y<10&&label!="bark"&&label!="canopy"&&label!="glazing"&&label!="frame"){
                         var footprint=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);

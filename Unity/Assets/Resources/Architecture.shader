@@ -21,7 +21,15 @@ Shader "LifeMoney/Architecture" {
         float _Scale,_Mapped,_Metal,_Rough,_Glow;
         fixed4 _Tint;
         float _Surface;
-        float4 _RivageClimate;
+        sampler2D _RivageContact;
+float _RivageBaked;
+float4 _RivageAnchor;
+float groundShade(float2 location){
+    float2 delta=(location-_RivageAnchor.xy)/max(.1,_RivageAnchor.z);
+    float contact=tex2D(_RivageContact,location/300+.5).r*_RivageBaked;
+    return (1-contact)*(1-.53*exp(-dot(delta,delta)*1.6)*_RivageAnchor.w);
+}
+float4 _RivageClimate;
         struct Input { float3 pos; float3 face; float4 pane; float3 worldPos; };
         void vert(inout appdata_full v,out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input,o);
@@ -88,6 +96,8 @@ Shader "LifeMoney/Architecture" {
                 o.Smoothness+=track*.085;
                 o.Smoothness=lerp(o.Smoothness,.88,.36*wet+.58*puddle);
             }
+            if(_Surface==2||_Surface==3||_Surface==8)
+                o.Albedo*=groundShade(i.worldPos.xz);
             float3 roomLight=0;
             if(_Surface==4){
                 o.Metallic=.55;o.Smoothness=.94;o.Albedo*=.60;
@@ -105,24 +115,50 @@ Shader "LifeMoney/Architecture" {
                     float pleat=curtain*(.49+.18*sin(uv.x*103));
                     float reveal=smoothstep(0,.12,edge);
                     float topShadow=.55+.45*smoothstep(.0,.17,1-uv.y);
-                    float interior=(.11+.29*wall+blind+pleat)*topShadow;
+                    float furniture=(1-smoothstep(.23,.25,ray.y))*(1-smoothstep(.24,.26,abs(ray.x-.39-seed*.18)));
+                    float lampHalo=exp(-35*dot(ray-float2(.36+.3*seed,.68),ray-float2(.36+.3*seed,.68)));
+                    float interior=(.11+.29*wall+.19*lampHalo+blind+pleat)*topShadow*(1-.65*furniture);
                     float skyLine=smoothstep(-.08,.14,-eye.y);
                     o.Albedo+=float3(.09,.15,.22)*skyLine*day*reveal;
                     float lit=smoothstep(.49,.54,seed)*(1-day);
-                    roomLight=float3(1,.57,.23)*lit*interior*.94;
+                    float3 bulb=lerp(float3(1,.46,.17),float3(.93,.85,.66),frac(seed*5.7));
+                    roomLight=bulb*lit*interior*(.92+.38*lampHalo);
                     o.Albedo+=float3(.22,.205,.18)*interior;
                     float border=smoothstep(0,.034,edge);
                     roomLight*=border;o.Albedo*=.29+.71*border;
                     o.Smoothness=lerp(.45,.94,border);
                 }
             }
-            if(_Surface==5){o.Metallic=.64;o.Smoothness=.92;}
+            if(_Surface==5){
+                float3 toEye=normalize(_WorldSpaceCameraPos-i.worldPos);
+                float3 bodyNormal=UnityObjectToWorldNormal(i.face);
+                float grazing=1-saturate(abs(dot(bodyNormal,toEye)));
+                float coat=grazing*grazing*grazing;
+                float dust=(1-smoothstep(.22,.72,p0.y))*(1-wet);
+                o.Albedo=lerp(o.Albedo,float3(.21,.17,.13),.14*dust);
+                o.Albedo*=.84+.16*coat;
+                o.Metallic=.57+.17*coat;
+                o.Smoothness=.91+.065*coat-.19*dust;
+                o.Normal=normalize(lerp(o.Normal,float3(0,0,1),.6));
+            }
             if(_Surface==6){
                 float wave=sin(p0.x*6+p0.z*3+_Time.y);
                 o.Normal=normalize(float3(.06*wave,.075*cos(p0.z*8-_Time.y),1));
                 o.Smoothness=.94;
             }
             if(_Surface==0&&_Mapped>.5){
+                if(i.pane.w>.5){
+                    float3 masonry=lerp(float3(.72,.80,.85),float3(1.09,.94,.76),i.pane.x);
+                    float3 tile=lerp(float3(.64,.54,.51),float3(1.19,.87,.68),i.pane.x);
+                    o.Albedo*=i.pane.w>1.5?tile:masonry;
+                    if(i.pane.z-i.pane.y>2.5){
+                        float eaves=1-smoothstep(0,.52,i.pane.z-p0.y);
+                        float2 facadeUV=float2(dot(p0.xz,abs(i.face.zx)),p0.y);
+                        float streaks=tex2D(_Packed,facadeUV*float2(.37,.042)).g;
+                        o.Albedo*=1-eaves*(.19+.23*streaks);
+                        o.Occlusion*=1-.38*eaves;
+                    }
+                }
                 float foot=1-smoothstep(.05,.65,i.worldPos.y);
                 float weathering=tex2D(_Packed,p0.xz*.19+p0.y*.12).r;
                 o.Albedo*=1-(.24+.19*(1-weathering))*foot;

@@ -42,6 +42,10 @@ public static class RivagePlayer
             for(int i=0;i<n;++i)
                 clothUV[i]=new Vector2(points[i].x+.61f*points[i].z,points[i].y);
             mesh.uv3=clothUV;
+            // Bind-space coordinates for seams, collar and strand shading.
+            var tailoring=new Vector2[n];
+            for(int i=0;i<n;i++)tailoring[i]=new Vector2(points[i].x,points[i].z);
+            mesh.uv4=tailoring;
             mesh.triangles=faces;
             mesh.RecalculateNormals();
             var normals=mesh.normals;

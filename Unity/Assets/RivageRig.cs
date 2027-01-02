@@ -52,21 +52,24 @@ public sealed class RivageRig {
         balance=Mathf.Lerp(balance,Mathf.Clamp(turn,-1,1)*power,1-Mathf.Exp(-8*dt));
         carry=Mathf.MoveTowards(carry,loaded?1:0,dt*4);
         float swing=Mathf.Sin(phase),stride=Mathf.Sqrt(power);
+        float idle=(1-power)*(1-carry);
+        float glance=idle*(Mathf.Sin(Time.time*.93f)*4.7f+Mathf.Sin(Time.time*1.41f)*2.1f);
         float breath=.004f*Mathf.Sin(Time.time*2.35f);
-        bones[0].localPosition=new Vector3(.016f*stride*swing,.91f+.027f*power*(1-Mathf.Cos(phase*2)),0);
+        float shift=.013f*idle*Mathf.Sin(Time.time*.86f);
+        bones[0].localPosition=new Vector3(.016f*stride*swing+shift,.91f+.027f*power*(1-Mathf.Cos(phase*2)),0);
         bones[0].localRotation=Quaternion.Euler(0,6*swing*stride,2.3f*stride*swing);
         bones[1].localPosition=new Vector3(0,.11f+breath,0);
-        bones[1].localRotation=Quaternion.Euler(8*power+2*carry,-12*swing*stride+6*balance,-7*balance);
-        bones[2].localRotation=Quaternion.Euler(-5*power,5*swing*stride+9*balance,4*balance);
+        bones[1].localRotation=Quaternion.Euler(8*power+2*carry,-12*swing*stride+6*balance,-7*balance-shift*95);
+        bones[2].localRotation=Quaternion.Euler(-5*power+breath*240,5*swing*stride+9*balance+glance,4*balance+shift*62);
         for(int side=0;side<2;side++){
             float s=side==0?1:-1,step=swing*s;
             int b=3+side*5;
             float knee=(8+Mathf.Max(0,s*Mathf.Cos(phase))*(28+35*power))*stride;
             float hip=-(step*(20+15*power)+9)*stride;
-            bones[b].localRotation=Quaternion.Euler(hip,0,0);
+            bones[b].localRotation=Quaternion.Euler(hip,0,-shift*65);
             bones[b+1].localRotation=Quaternion.Euler(knee,0,0);
             bones[b+2].localRotation=Quaternion.Euler(-(hip+knee)*.72f,0,0);
-            bones[b+3].localRotation=Quaternion.Euler(Mathf.Lerp((step*29+6)*stride,-17,carry),0,-s*carry*3);
+            bones[b+3].localRotation=Quaternion.Euler(Mathf.Lerp((step*29+6)*stride+s*breath*280,-17,carry),0,-s*carry*3);
             bones[b+4].localRotation=Quaternion.Euler(Mathf.Lerp(-8-power*49,-65,carry),s*carry*6,0);
         }
     }

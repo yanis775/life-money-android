@@ -12,6 +12,14 @@ CGPROGRAM
 #pragma instancing_options assumeuniformscaling
 #include "UnityCG.cginc"
 sampler2D _MainTex;
+sampler2D _RivageContact;
+float _RivageBaked;
+float4 _RivageAnchor;
+float groundShade(float2 location){
+    float2 delta=(location-_RivageAnchor.xy)/max(.1,_RivageAnchor.z);
+    float contact=tex2D(_RivageContact,location/300+.5).r*_RivageBaked;
+    return (1-contact)*(1-.53*exp(-dot(delta,delta)*1.6)*_RivageAnchor.w);
+}
 float4 _RivageClimate,_Range;
 struct Input {float2 groundUV;float3 shade;};
 void vert(inout appdata_full v,out Input o){
@@ -28,7 +36,7 @@ void vert(inout appdata_full v,out Input o){
     o.shade=lerp(float3(1,1,1),v.color.rgb*1.28,fade);
 }
 void surf(Input i,inout SurfaceOutput o){
-    o.Albedo=tex2D(_MainTex,i.groundUV).rgb*i.shade;
+    o.Albedo=tex2D(_MainTex,i.groundUV).rgb*i.shade*groundShade(i.groundUV/.49);
     o.Alpha=1;
 }
 ENDCG

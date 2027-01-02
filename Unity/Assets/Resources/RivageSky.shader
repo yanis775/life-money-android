@@ -9,7 +9,7 @@ CGPROGRAM
 #pragma vertex vert
 #pragma fragment frag
 #include "UnityCG.cginc"
-float4 _Cycle,_Horizon,_SunDir;
+float4 _Cycle,_Horizon,_SunDir,_MoonDir,_RivageClimate;
 struct v2f {float4 pos:SV_POSITION;float3 dir:TEXCOORD0;};
 v2f vert(float4 vertex:POSITION){
     v2f o;o.pos=UnityObjectToClipPos(vertex);o.dir=vertex.xyz;return o;
@@ -40,6 +40,23 @@ float4 frag(v2f input):SV_Target{
     float2 uv=d.xz/(h+.105)*2.8+float2(.009,.001)*_Cycle.z;
     float2 sunward=_SunDir.xz*.19;
     float field=bank(uv);
+    if(_RivageClimate.z>2.5){
+        // Integrate three displaced cloud slices with a separate wind shear.
+        float2 parallax=d.xz/(h+.105)*.086;
+        float2 shear=float2(.002,-.001)*_Cycle.z;
+        float middle=bank(uv+parallax+shear);
+        float upper=bank(uv+parallax*2+shear*1.6);
+        field=.56*field+.28*middle+.16*upper+.09*abs(upper-middle);
+    }
+    if(day<.42){
+        float night=1-smoothstep(.06,.42,day);
+        float moon=saturate(dot(d,_MoonDir.xyz));
+        float lunar=smoothstep(.99979,.99984,moon)*(.65+.32*vapour(d.xy*193));
+        float2 stars=d.xz/(1+h)*330;
+        float sparkle=smoothstep(.988,1,vapour(floor(stars)));
+        float pointLight=1-smoothstep(.025,.19,length(frac(stars)-.5));
+        sky+=float3(.64,.77,1)*night*(lunar+.11*pow(moon,225)+sparkle*pointLight*smoothstep(.05,.4,h));
+    }
     float edges=.065*(vapour(uv*9.1)-.5)+.035*(vapour(uv*18.6)-.5);
     float density=field+edges+.21*storm;
     float cloud=smoothstep(.506,.684,density)*smoothstep(.012,.19,h);

@@ -6,6 +6,8 @@ entries=json.loads((data/'Index.json').read_text())['sets']
 assert len(entries)==106
 assert {e['id'] for e in entries}=={'Ville'}|{f'Auto{i:02}' for i in range(12)}|{f'Logement{i:03}' for i in range(95) if i not in (4,5)}
 assert (assets/'RivageData.cs').read_text().count('new Job(')==33
+twigs=0
+crowns=0
 for e in entries:
     with (data/(e['id']+'.bytes')).open('rb') as f:
         def integer():return struct.unpack('<i',f.read(4))[0]
@@ -28,6 +30,10 @@ for e in entries:
             instances=integer();n+=instances
             for _ in range(instances):
                 tr=struct.unpack('<12f',f.read(48))
+                if label=='canopy' and e['id']=='Ville':
+                    ys=[v[0]*tr[1]+v[1]*tr[4]+v[2]*tr[7] for v in shapes[key]]
+                    crowns+=1
+                    twigs+=32 if max(ys)-min(ys)>1.2 else 8
                 if label=='wood' and e['id'].startswith('Logement'):
                     dims=[]
                     for axis in range(3):
@@ -57,7 +63,7 @@ for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
 game=(assets/'RivageDemo.cs').read_text()
 assert 'GameObject.CreatePrimitive' not in game
 assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
-print('Rivage 3.4.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+print('Rivage 3.5.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
 for name in ['grass','brick','concrete','plaster','roof','bark']:
     for suffix in ['normal','albedo','orm']:
         path=assets/'Resources/Surfaces'/(name+'_'+suffix+'.png')
@@ -79,7 +85,7 @@ assert math.hypot(300,300)+7<480 and '22:480' in game
 assert 'RivageMeadow.Draw(view,' in game and 'TestPlanesAABB' in meadow
 assert 'MeshInstanced' in meadow and 'batch.Length' in meadow
 assert (assets/'Resources/Surfaces/fabric_normal.png').is_file()
-print("Rivage 3.4 - portée, herbe et relief textile vérifiés")
+print("Rivage 3.5 - portée, herbe et relief textile vérifiés")
 phone=(assets/'RivagePhone.cs').read_text()
 career=(assets/'RivageEconomy.cs').read_text()
 assert all(f'SetRate({n})' in phone for n in (30,45,60,120))
@@ -91,3 +97,9 @@ assert 'quality>=2' in (assets/'RivageLight.cs').read_text()
 assert 'quality==3?1.25f' in meadow
 assert 'resolveEdges(uv,col)' in (assets/'Resources/RivageFinish.shader').read_text()
 print("Ultra 120 - réglages et chemins de sauvegarde présents")
+assert crowns>1000 and 30000<twigs<40000
+assert (assets/'Resources/RivageTwig.shader').is_file()
+assert 'RivageGrove.Grow' in game and 'RivageGrove.SetQuality' in game
+assert 'mesh.uv4=tailoring' in (assets/'RivagePlayer.cs').read_text()
+assert 'v.texcoord3.xy' in (assets/'Resources/RivagePlayer.shader').read_text()
+print(f"Rivage 3.5 - {crowns} volumes de feuillage, {twigs} rameaux prévus")

@@ -37,7 +37,10 @@ public sealed partial class RivageDemo : MonoBehaviour {
         // The player, controls and normal camera work before optional rendering starts.
         yield return null;
         Optional("Feuillage",RivageCity.DetailLeaves);
+        Optional("Ombres au sol",RivageGrove.Bake);
         Optional("Mini-carte",CaptureMap);
+        yield return null;
+        Optional("Rameaux",()=>RivageGrove.Grow(cityRoot,d.quality));
         yield return null;
         Optional("Articulations",SetupRig);
         Optional("Habitants",Populate);
@@ -78,7 +81,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         doors[4]=fence;doors[5]=nox;
         stage="Ville";
         var city=RivageCity.BuildAsset(models["Ville"]);
-        city.transform.position=Vector3.zero;
+        city.transform.position=Vector3.zero;cityRoot=city.transform;
         stage="Personnage";
         actor=RivagePlayer.Build();actor.layer=2;
         stage="Déplacements";
@@ -93,6 +96,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         Initialize();
     }
     bool ready;
+    Transform cityRoot;
     GameObject actor;
     Renderer avatar;
     readonly GameObject[] cars=new GameObject[13];
@@ -125,7 +129,9 @@ public sealed partial class RivageDemo : MonoBehaviour {
         coat.SetFloat("_Rig",0);coat.SetColor("_Coat",Color.HSVToRGB(Mathf.Repeat(id*.381f,1),.54f,.91f));
         renderer.sharedMaterial=coat;
         npc.transform.position=p;
-        npc.transform.localScale=Vector3.one*(.92f+id%5*.033f);
+        float height=.92f+id%5*.033f;
+        npc.transform.localScale=new Vector3(.91f+(id*3)%7*.034f,height,.9f+(id*5)%9*.035f);
+        coat.SetFloat("_Complexion",.68f+.12f*(id%6));
         npc.transform.rotation=Quaternion.Euler(0,245+id%4*11,0);
         residents.Add(npc.transform);
     }
@@ -212,6 +218,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
     }
     void Quality(){
         ApplyRate();
+        RivageGrove.SetQuality(d.quality);
         QualitySettings.anisotropicFiltering=d.quality==3?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
         QualitySettings.shadows=d.quality==0?ShadowQuality.Disable:ShadowQuality.All;
         ApplyView();
@@ -335,15 +342,20 @@ public sealed partial class RivageDemo : MonoBehaviour {
         }
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
         Lighting(light);
+        var anchor=Pos;
+        Shader.SetGlobalVector("_RivageAnchor",new Vector4(anchor.x,anchor.z,drive>=0?1.26f:.42f,Inside?0:1));
         if(!Inside&&!grassUnavailable){
             try{RivageMeadow.Draw(view,d.quality,d.shortView);}
             catch(System.Exception e){grassUnavailable=true;Debug.LogWarning(e.Message);}
         }
-        RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
+        float solarArc=Mathf.Sin((d.hour-6)*Mathf.PI/12);
+        RenderSettings.sun.transform.rotation=Quaternion.Euler(5+63*Mathf.Max(0,solarArc),d.hour*15,0);
         RenderSettings.sun.intensity=Inside?.06f:light*(1.22f-.29f*d.weather);
         RenderSettings.ambientIntensity=.28f+.72f*light;
         RenderSettings.ambientSkyColor=Color.Lerp(new Color(.12f,.16f,.26f),new Color(.64f,.72f,.81f),Inside?.7f:light);
         view.backgroundColor=RenderSettings.fogColor=Color.Lerp(new Color(.025f,.055f,.13f),Color.Lerp(new Color(.6f,.78f,.96f),Color.gray,d.weather*.35f),light);
+        float amber=Mathf.Clamp01(1-Mathf.Abs(light-.42f)*2.1f)*(1-.4f*d.weather);
+        view.backgroundColor=RenderSettings.fogColor=Color.Lerp(view.backgroundColor,new Color(.84f,.45f,.29f),amber*.46f);
         foreach(var npc in residents){
             bool visible=!Inside&&(!d.shortView||(npc.position-Pos).sqrMagnitude<1156);
             if(visible!=npc.gameObject.activeSelf)npc.gameObject.SetActive(visible);
@@ -351,6 +363,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         if(sky){
         sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,Mathf.Clamp01(1-Mathf.Abs(light-.42f)*2.1f)));
         sky.SetColor("_Horizon",view.backgroundColor);
+        sky.SetVector("_MoonDir",Quaternion.Euler(9+51*Mathf.Max(0,-solarArc),d.hour*15+180,0)*Vector3.back);
         sky.SetVector("_SunDir",-RenderSettings.sun.transform.forward);
         }
         if(finish){
