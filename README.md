@@ -16,3 +16,5 @@ V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree 
 2.5.0 — Appuis synchronisés avec le déplacement, transitions marche-course, animation du buste et port des cartons. Vitesse maximale de 3,25 m/s à pied avec un colis.
 
 2.5.1 — Caméra 4K fixe sans flou de mouvement, angles filtrés et retour progressif après un obstacle.
+
+2.6.0 — Téléphone → Marché noir. Quatre logements, receleur, vente fictive de Nox. Les repères roses sont accessibles à pied. Le butin est sauvegardé à la sortie et payé à la revente.

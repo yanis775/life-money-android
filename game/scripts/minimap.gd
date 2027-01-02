@@ -11,7 +11,7 @@ var yaw:=0.0
 var expanded:=false
 var zone:=""
 var radius:=2.25
-const COLORS={"delivery":"ffb134","moving":"f58450","wash":"46e1ff","furniture":"ca98ff","lawn":"c6ff66","harvest":"c6ff66","recycle":"c6ff66","service":"7de5fc"}
+const COLORS={"underground":"ff6199","delivery":"ffb134","moving":"f58450","wash":"46e1ff","furniture":"ca98ff","lawn":"c6ff66","harvest":"c6ff66","recycle":"c6ff66","service":"7de5fc"}
 func setup(t,garages) -> void:
 	clip_contents=true
 	mouse_filter=Control.MOUSE_FILTER_STOP

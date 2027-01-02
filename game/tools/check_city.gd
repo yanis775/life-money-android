@@ -26,7 +26,7 @@ func _run() -> void:
 		push_error("Missing one of the two joysticks")
 		quit(1)
 		return
-	if not game.has_avatar or game.town.population!=33:
+	if not game.has_avatar or game.town.population!=38:
 		push_error("Missing human models")
 		quit(1)
 		return
@@ -35,7 +35,7 @@ func _run() -> void:
 		quit(1)
 		return
 	print("PROPORTIONS_OK heights and widths checked for residents and player")
-	print("CAST_OK 33 residents and animated player")
+	print("CAST_OK 38 residents and animated player")
 	var left: Vector2=game.joystick.get_global_transform_with_canvas()*(game.joystick.size*.5)
 	var right: Vector2=game.look_pad.get_global_transform_with_canvas()*(game.look_pad.size*.5)
 	var initial: Vector3=game.player.position
@@ -213,6 +213,10 @@ func _run() -> void:
 			quit(1)
 			return
 	print("TURF_OK 4096x4096 albedo normal ORM")
+	if not check_underground(game):
+		push_error("Underground test failed")
+		quit(1)
+		return
 	print("CITY_TESTS_OK • carte étendue, PBR, déplacement et caméra indépendants")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()>0 and args[0]=="capture":
@@ -350,4 +354,59 @@ func check_motion(game)->bool:
 	for frame in range(90):rig.update(0,false,1.0/60.0)
 	if absf(rig.bob)>.001 or absf(rig.bank)>.001 or rig.effort>.001:return false
 	print("MOTION_OK walk, run, lean, carrying, idle, peak ankle lift ",peak)
+	return true
+
+func check_underground(game)->bool:
+	var u=game.underground
+	var spawn:Vector3=game.player.position
+	var cash:float=game.econ.cash
+	game.econ.visits.fill(0)
+	game.econ.loot.fill(0)
+	game.econ.deal_day=0
+	for p in u.STOPS+u.BUYERS:
+		for rect in game.minimap.buildings:
+			if rect.grow(.4).has_point(Vector2(p.x,p.z)):
+				print("BLOCKED_SITE ",p)
+				return false
+	for i in range(4):
+		game.player.position=u.STOPS[i]
+		game._interact()
+		if game.modal_kind!="underground":return false
+		u.start(i)
+		if not u.inside() or game.minimap.visible:return false
+		for point in u.SPOTS:
+			game.player.position=u.BASE+point+Vector3.FORWARD
+			game._interact()
+			game._interact()
+		if u.haul!=530 or game.econ.cash!=cash:return false
+		if i==3:u.tick(36.0)
+		else:
+			game.player.position=u.BASE+u.EXIT
+			game._interact()
+		if u.site!=-1 or not game.minimap.visible:return false
+		u.start(i)
+		if u.site!=-1:return false
+	var restored=preload("res://scripts/economy.gd").new()
+	restored.load_game()
+	if u.price()!=1590 or restored.loot!=game.econ.loot or restored.visits!=game.econ.visits:return false
+	game.player.position=u.STOPS[4]
+	game._interact()
+	u.sell()
+	u.sell()
+	if game.econ.cash!=cash+1590 or u.price()!=0:return false
+	game.player.position=u.STOPS[5]
+	game._interact()
+	u.start(5)
+	game._interact()
+	if u.site!=5:return false
+	game.player.position=u.BUYERS[u.buyer]
+	game._interact()
+	if u.site!=-1 or game.econ.cash!=cash+1910:return false
+	game.econ.deal_day=0
+	game.player.position=u.STOPS[5]
+	u.start(5)
+	u.tick(51)
+	if u.site!=-1 or game.econ.cash!=cash+1910:return false
+	game.player.position=spawn
+	print("UNDERGROUND_OK 4 interiors, loot, resale, save, timeout, Nox and duplicate guards")
 	return true

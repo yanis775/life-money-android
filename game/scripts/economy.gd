@@ -8,6 +8,9 @@ const IDENTITIES = ["Rivage • studio", "Les Jardins • appartement", "Belvéd
 const PRICES = [6500, 18000, 45000, 95000, 190000, 350000]
 const RENTS = [180, 420, 1050, 2200, 4600, 8400]
 
+var loot:Array[int]=[0,0,0]
+var visits:Array[int]=[0,0,0,0]
+var deal_day:=0
 var cash: float = 500.0
 var day: int = 1
 var reputation: int = 0
@@ -138,12 +141,18 @@ func save_game() -> void:
 	c.set_value("game","property_market",property_market)
 	c.set_value("game","market_news",market_news)
 	c.set_value("game","quality",quality)
+	for i in range(3):c.set_value("underground","loot"+str(i),loot[i])
+	for i in range(4):c.set_value("underground","visit"+str(i),visits[i])
+	c.set_value("underground","deal_day",deal_day)
 	c.save(SAVE_PATH)
 
 func load_game() -> void:
 	var c := ConfigFile.new()
 	if c.load(SAVE_PATH) != OK:
 		return
+	for i in range(3):loot[i]=maxi(0,int(c.get_value("underground","loot"+str(i),0)))
+	for i in range(4):visits[i]=int(c.get_value("underground","visit"+str(i),0))
+	deal_day=int(c.get_value("underground","deal_day",0))
 	cash = float(c.get_value("game","cash",500.0))
 	day = int(c.get_value("game","day",1))
 	reputation = int(c.get_value("game","reputation",0))

@@ -117,6 +117,7 @@ var scale_step:=0
 const SIZES: Array[Vector2i]=[Vector2i(3840,2160),Vector2i(3200,1800),Vector2i(2560,1440),Vector2i(1920,1080),Vector2i(1600,900),Vector2i(1280,720)]
 var compass: Label
 var minimap: Minimap
+var underground:=preload("res://scripts/underground.gd").new()
 
 func _ready() -> void:
 	rng.randomize()
@@ -127,6 +128,7 @@ func _ready() -> void:
 	cooldowns.fill(0.0)
 	_build_player()
 	_build_ui()
+	underground.setup(self)
 	_apply_quality()
 	_refresh_cars()
 	town.update_weather(clock,weather,econ.quality,player.global_position)
@@ -264,6 +266,9 @@ func _nearest_vehicle() -> int:
 	return found
 
 func _toggle_car() -> void:
+	if underground.site>=0:
+		_note("Contrat à pied • Téléphone pour abandonner.")
+		return
 	if modal_kind!="":
 		return
 	if job_index>=0 and job_step>0:
@@ -420,9 +425,9 @@ func _physics_process(delta: float) -> void:
 	if player.position.y<-5:
 		player.position = Vector3(0,1,17)
 	var target := player.global_position+Vector3(0,1.3,0)
-	var distance := 6.5 if not drive_mode else 9.0
+	var distance := 2.45 if underground.inside() else 6.5 if not drive_mode else 9.0
 	var offset := Vector3(0,sin(camera_pitch)*distance,cos(camera_pitch)*distance).rotated(Vector3.UP,camera_yaw)
-	var fixed:=_fixed_uhd()
+	var fixed:=_fixed_uhd() or underground.inside()
 	if fixed:
 		focus_y=lerpf(focus_y,target.y,1.0-exp(-13.0*delta)) if absf(focus_y-target.y)<1.0 else target.y
 		target.y=focus_y
@@ -517,6 +522,7 @@ func _process(delta: float) -> void:
 	for i in range(cooldowns.size()):
 		cooldowns[i]=maxf(0.0,cooldowns[i]-delta)
 	if modal_kind=="":
+		underground.tick(delta)
 		clock+=delta*24.0/NIGHT_DURATION
 		if clock>=24:
 			clock-=24
@@ -535,6 +541,7 @@ func _process(delta: float) -> void:
 	if light_timer>0.7:
 		light_timer=0
 		town.update_weather(clock,weather,econ.quality,player.position)
+		if underground.inside():town.rain.emitting=false
 		for beam in driving_lights:
 			beam.visible=clock<6.5 or clock>18.8 or weather==2
 	save_timer+=delta
@@ -579,6 +586,9 @@ func _interact() -> void:
 		return
 	if job_index>=0:
 		_job_action()
+		return
+	if underground.site>=0 or underground.nearby()>=0:
+		underground.interact()
 		return
 	var j := _nearest_job()
 	if j>=0:
@@ -781,6 +791,8 @@ func _refresh_hud() -> void:
 		context_button.text="Descends pour agir"
 	elif job_index>=0:
 		context_button.text={"lawn":"Tondre","furniture":"Assembler","wash":"Nettoyer","delivery":"Déposer","moving":"Déposer" if job_step%2==1 else "Prendre","recycle":"Ramasser","harvest":"Récolter"}[_kind()]
+	elif underground.site>=0 or underground.nearby()>=0:
+		context_button.text=underground.action()
 	elif nearby>=0:
 		context_button.text="Travailler • %d €" % town.jobs[nearby].reward
 	elif town.nearest_garage(player.position)>=0:
@@ -819,6 +831,10 @@ func _refresh_hud() -> void:
 			progress=(job_step-1)/3.0
 		_:
 			if nearby>=0: mission_label.text=town.jobs[nearby].name
+	if underground.site>=0:
+		mission_label.text=underground.hud()
+		job_bar.visible=true
+		progress=underground.timer/(35.0 if underground.inside() else 50.0)
 	minimap.yaw=camera_yaw
 	job_bar.value=progress*100
 	minimap.player_pos=player.position
@@ -989,6 +1005,7 @@ func _close_modal() -> void:
 
 func _open_modal(kind: String) -> void:
 	if modal_kind=="assembly": return
+	if underground.site>=0:kind="underground"
 	minimap.expanded=false
 	minimap.position=Vector2(22,195)
 	minimap.size=Vector2(220,220)
@@ -1003,9 +1020,12 @@ func _open_modal(kind: String) -> void:
 	modal.show()
 	modal_scroll.scroll_vertical=0
 	match kind:
+		"underground":
+			underground.menu()
 		"phone":
 			_title("TON TÉLÉPHONE","Solde : "+_money(econ.cash)+"   •   Patrimoine : "+_money(econ.net_worth()))
 			_button(modal_list,"Missions et carte",func(): _open_modal("jobs"),true)
+			_button(modal_list,"Marché noir • Cambriolages et vente de Nox",func(): _open_modal("underground"))
 			_button(modal_list,"Bourse et portefeuille",func(): _open_modal("market"))
 			_button(modal_list,"Immobilier et loyers",func(): _open_modal("estate"))
 			_button(modal_list,"Voitures et garages • %d/%d places" % [econ.fleet_count(),econ.capacity()],func(): _open_modal("garage"))
@@ -1319,10 +1339,14 @@ func _notification(what: int) -> void:
 		econ.save_game()
 
 func _map_pick(p:Vector3) -> void:
-	if job_index>=0:
+	if job_index>=0 or underground.site>=0:
 		_note("Mission en cours. Son repère reste actif.")
 		return
 	_target(p)
+	var stop:=underground.STOPS.find(p)
+	if stop>=0:
+		_note(underground.NAMES[stop]+" • Marché noir")
+		return
 	for j in town.jobs:
 		if j.pos==p:
 			_note(j.name+" • "+_money(j.reward))
