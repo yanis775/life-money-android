@@ -14,6 +14,7 @@ var tip_day:=-1
 var tip_id:=-1
 var visits:Array[int]=[0,0,0,0]
 var deal_day:=0
+var deals_used:=0
 var cash: float = 500.0
 var day: int = 1
 var reputation: int = 0
@@ -151,6 +152,7 @@ func save_game() -> void:
 	c.set_value("underground","count",visits.size())
 	for i in range(visits.size()):c.set_value("underground","visit"+str(i),visits[i])
 	c.set_value("underground","deal_day",deal_day)
+	c.set_value("underground","deals_used",deals_used)
 	c.save(SAVE_PATH)
 
 func load_game() -> void:
@@ -164,6 +166,7 @@ func load_game() -> void:
 	visits.resize(clampi(int(c.get_value("underground","count",4)),4,1024))
 	for i in range(visits.size()):visits[i]=int(c.get_value("underground","visit"+str(i),0))
 	deal_day=int(c.get_value("underground","deal_day",0))
+	deals_used=clampi(int(c.get_value("underground","deals_used",1)),0,6)
 	cash = float(c.get_value("game","cash",500.0))
 	day = int(c.get_value("game","day",1))
 	reputation = int(c.get_value("game","reputation",0))

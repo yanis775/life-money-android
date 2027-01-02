@@ -81,6 +81,7 @@ grep -q "VIEW_OK" "$OUTPUT/city-test.log"
 grep -q "MOTION_OK" "$OUTPUT/city-test.log"
 grep -q "ORBIT_OK" "$OUTPUT/city-test.log"
 grep -q "UNDERGROUND_OK" "$OUTPUT/city-test.log"
+grep -q "DUPLEX_OK" "$OUTPUT/city-test.log"
 grep -q "CITY_TESTS_OK" "$OUTPUT/city-test.log"
 if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$OUTPUT/city-test.log"; then
   echo "Erreur détectée au démarrage du jeu." >&2

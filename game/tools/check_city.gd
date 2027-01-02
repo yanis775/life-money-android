@@ -213,7 +213,7 @@ func _run() -> void:
 			quit(1)
 			return
 	print("TURF_OK 4096x4096 albedo normal ORM")
-	if not check_underground(game):
+	if not (await check_underground(game)):
 		push_error("Underground test failed")
 		quit(1)
 		return
@@ -386,10 +386,36 @@ func check_underground(game)->bool:
 		if game.modal_kind!="underground":return false
 		u.start(i)
 		if not u.inside() or game.minimap.visible:return false
+		if u.SPOTS.size()!=6 or u.contents.count(-1)!=3:return false
+		if i<2:
+			game.set_physics_process(false)
+			game.player.position=u.BASE+Vector3(u.stair_x,.08,4.85)
+			await physics_frame
+			for travel in [-1,1]:
+				for step in range(260):
+					game.player.velocity=Vector3(0,-.55,travel*3.95)
+					game.player.move_and_slide()
+					if game.player.position.z*travel>4.65:break
+				var expected_y:float=u.STOREY if travel<0 else 0.0
+				if absf(game.player.position.y-expected_y)>.13 or game.player.position.z*travel<4.6:
+					print("STAIR_FAIL ",travel," ",game.player.position)
+					return false
+			game.player.velocity=Vector3.ZERO
+			game.set_physics_process(true)
+		game.player.position=u.BASE+u.EXIT+Vector3.UP*u.STOREY
+		if u.at_exit():return false
+		game.player.position=u.BASE+u.SPOTS[0]
+		game._interact()
+		u.tick(1.0)
+		game.player.position=u.BASE
+		u.tick(.1)
+		if u.searching!=-1 or u.haul!=0:return false
 		for point in u.SPOTS:
-			game.player.position=u.BASE+point+Vector3.FORWARD
+			game.player.position=u.BASE+point+Vector3.LEFT*signf(point.x)*1.04
 			game._interact()
 			game._interact()
+			u.tick(2.25)
+		if u.found!=3:return false
 		if u.haul!=530 or game.econ.cash!=cash:return false
 		if i==3:u.tick(36.0)
 		else:
@@ -435,8 +461,9 @@ func check_underground(game)->bool:
 	u.start(premium)
 	if not u.rare or u.duration!=60:return false
 	for p in u.SPOTS:
-		game.player.position=u.BASE+p+Vector3.FORWARD
+		game.player.position=u.BASE+p+Vector3.LEFT*signf(p.x)*1.04
 		game._interact()
+		u.tick(2.25)
 	game.player.position=u.BASE+u.EXIT
 	game._interact()
 	if u.price()!=2900:return false
@@ -470,6 +497,20 @@ func check_underground(game)->bool:
 	game.player.position=u.STOPS[4]
 	u.request_tip()
 	if game.econ.tip_id<0:return false
+	for order in range(6):
+		game.player.position=u.STOPS[4 if order%2==0 else 5]
+		game._interact()
+		u.start(5)
+		if u.site!=5 or u.used_today()!=order+1:return false
+		game.player.position=u.BUYERS[u.buyer]
+		game._interact()
+	game.player.position=u.STOPS[4]
+	u.start(5)
+	restored.load_game()
+	if u.site!=-1 or restored.deals_used!=6 or game.econ.cash!=6240:return false
+	game.econ.day+=1
+	if u.used_today()!=0:return false
+	print("DUPLEX_OK stairs up and down both sides, search interruption, daily 6 sales, reset")
 	game.player.position=spawn
 	print("UNDERGROUND_OK houses ",game.town.residences.size()," rare loot, 5 tiers, loan expiry, cancel, delivery, garage isolation")
 	return true

@@ -17,12 +17,31 @@ func housing(i:int)->bool:
 func loot_id(i:int)->int:
 	return i+3 if rare else i
 
-func long_trip(index:int)->bool:
-	return STOPS[5].distance_to(BUYERS[index])>=90.0
+func long_trip(index:int,origin:int=5)->bool:
+	return STOPS[origin].distance_to(BUYERS[index])>=90.0
 
 const BASE=Vector3(420,0,0)
-const EXIT=Vector3(0,0,4.35)
-const SPOTS=[Vector3(-4,0,-3),Vector3(4,0,-2),Vector3(3.9,0,2.4)]
+const EXIT=Vector3(0,0,6.85)
+const LIMIT=6
+const STOREY=3.6
+const SEARCH_TIME=2.2
+var SPOTS:Array[Vector3]=[]
+var contents:Array[int]=[]
+var searching:=-1
+var elapsed:=0.0
+var found:=0
+var stair_x:=6.4
+var supplier:=5
+
+func used_today()->int:
+	return g.econ.deals_used if g.econ.deal_day==g.econ.day else 0
+
+func next_buyer()->int:
+	return (g.econ.day-1+used_today())%BUYERS.size()
+
+func at_exit()->bool:
+	return absf(g.player.position.y)<.65 and g._near(BASE+EXIT,1.55)
+
 const PINK=Color("ff6199")
 var g
 var site:=-1
@@ -64,15 +83,18 @@ func nearby()->int:
 	return best
 
 func item()->int:
-	for i in range(3):
-		if props[i].visible and g._near(BASE+SPOTS[i],1.85):return i
+	if (g.player.position.x-BASE.x)*signf(stair_x)>4.95:return -1
+	for i in range(SPOTS.size()):
+		if not props[i].visible or absf(g.player.position.y-SPOTS[i].y)>.6:continue
+		if g._near(BASE+SPOTS[i],1.7):return i
 	return -1
 
 func action()->String:
 	if inside():
-		if g._near(BASE+EXIT,1.8):return "Sortir"
+		if at_exit():return "Sortir"
 		var i:=item()
-		return "Voler • %d €" % VALUE[loot_id(i)] if i>=0 else "Approche-toi"
+		if searching>=0:return "Fouille • %d %%" % int(100*elapsed/SEARCH_TIME)
+		return "Fouiller" if i>=0 else "Approche-toi"
 	if site==5:return "Vendre • 320 €"
 	match nearby():
 		-1:return ""
@@ -81,14 +103,39 @@ func action()->String:
 	return "Entrer"
 
 func hud()->String:
-	if inside():return "%d s  •  Butin %d €  •  Sortie verte" % [ceili(timer),haul]
+	if inside():
+		var level:="Étage" if g.player.position.y>1.8 else "RDC"
+		return "%d s • %s • %d/3 • %d €" % [ceili(timer),level,found,haul]
 	if site==5:return "%d s  •  Nox  •  Rejoins le client" % ceili(timer)
 	return ""
 
 func tick(dt:float)->void:
 	if site<0:return
 	timer-=dt
-	if timer<=0 or (inside() and g.player.position.y< -1.0):finish(false)
+	if timer<=0 or (inside() and g.player.position.y< -1.0):
+		finish(false)
+		return
+	if searching<0:return
+	var obj:=props[searching]
+	var id:=contents[searching]
+	if item()!=searching:
+		if id>=0:obj.get_child(1).hide()
+		searching=-1
+		g._note("Fouille interrompue • Reste près du meuble.",1.5)
+		return
+	elapsed+=dt
+	if elapsed>1.1 and id>=0:obj.get_child(1).show()
+	if elapsed<SEARCH_TIME:return
+	searching=-1
+	obj.hide()
+	if id<0:
+		g._note("Meuble vide",1.3)
+	else:
+		found+=1
+		haul+=VALUE[loot_id(id)]
+		g._note(ITEMS[loot_id(id)]+" • +%d € à revendre" % VALUE[loot_id(id)],1.8)
+	if found==3:g._note("Sac complet • Ressors par la porte verte au RDC.",3)
+	g._refresh_hud()
 
 func price()->int:
 	var total:=0
@@ -118,18 +165,18 @@ func menu()->void:
 		if g.econ.tip_id<0:
 			if g.econ.day>=g.econ.tip_day+2:g._button(list,"Demander une adresse rare • jusqu’à 2 900 €",request_tip,true)
 			else:g._text(list,"Prochain indice le jour %d." % (g.econ.tip_day+2))
-	elif here==5 and g.econ.deal_day!=g.econ.day and not g.drive_mode:
-		var next:int=(g.econ.day-1)%BUYERS.size()
-		var terms:="100 s • voiture de prêt incluse" if long_trip(next) else "75 s • à pied"
-		g._text(list,"Nox • %d m • %s. Termine à pied dans le cercle jaune." % [roundi(STOPS[5].distance_to(BUYERS[next])),terms])
-		g._button(list,"Accepter la vente • +320 €",start.bind(5),true)
+	if here in [4,5] and not g.drive_mode and used_today()<LIMIT:
+		var next:=next_buyer()
+		var terms:="100 s • voiture de prêt" if long_trip(next,here) else "75 s • à pied"
+		g._text(list,"Nox • %d m • %s. Termine à pied dans le cercle jaune." % [roundi(STOPS[here].distance_to(BUYERS[next])),terms])
+		g._button(list,"Vente %d/6 • +320 €" % (used_today()+1),start.bind(5),true)
 	elif housing(here) and g.econ.visits[here]!=g.econ.day and not g.drive_mode:
-		g._text(list,"Tu as %d s pour prendre les objets et ressortir. Après l’alarme, le butin de cette visite est perdu." % (35+5*g.econ.alarm_level))
+		g._text(list,"Tu as %d s pour fouiller 6 meubles et ressortir. Un objet au RDC, deux à l’étage. Reste près du meuble pendant la fouille." % (35+5*g.econ.alarm_level))
 		g._button(list,"Cambrioler • "+NAMES[here]+(" • RARE" if here==g.econ.tip_id else ""),start.bind(here),true)
 	if housing(g.econ.tip_id):
 		var tip:int=g.econ.tip_id
 		g._button(list,"★ "+NAMES[tip]+" • jusqu’à 2 900 € • GPS",g._navigate.bind(STOPS[tip]),true)
-	g._text(list,"Une visite par logement et une vente par jour. Toutes les maisons sauf la tienne sont accessibles à pied. Quitter annule la tentative.")
+	g._text(list,"Ventes restantes • %d/6 chez le receleur ou Nox. Une visite par logement et par jour. Quitter annule la tentative." % (LIMIT-used_today()))
 	var homes:Array=[]
 	for i in range(STOPS.size()):
 		if housing(i):homes.append(i)
@@ -138,7 +185,7 @@ func menu()->void:
 	for id in homes.slice(0,7):
 		if not options.has(id):options.append(id)
 	for i in options:
-		var used:bool=g.econ.visits[i]==g.econ.day if housing(i) else i==5 and g.econ.deal_day==g.econ.day
+		var used:bool=g.econ.visits[i]==g.econ.day if housing(i) else i==5 and used_today()>=LIMIT
 		var hint:String=" • demain" if used else " • 320 €" if i==5 else " • 2 900 €" if g.econ.tip_id==i else " • 530 €" if housing(i) else ""
 		g._button(list,"%s   •   %d m%s" % [NAMES[i],roundi(g.player.position.distance_to(STOPS[i])),hint],g._navigate.bind(STOPS[i])).disabled=used
 
@@ -170,13 +217,16 @@ func request_tip()->void:
 	g._note("Adresse rare • "+NAMES[g.econ.tip_id]+" • jusqu’à 2 900 €",6)
 
 func start(i:int)->void:
-	if site>=0 or g.drive_mode or g.job_index>=0 or nearby()!=i or i<0 or i==4:return
+	if site>=0 or g.drive_mode or g.job_index>=0 or i<0 or i==4:return
+	if i!=5 and nearby()!=i:return
 	rare=false
 	if i==5:
-		if g.econ.deal_day==g.econ.day:return
+		supplier=nearby()
+		if supplier not in [4,5] or used_today()>=LIMIT:return
+		buyer=next_buyer()
+		g.econ.deals_used=used_today()+1
 		g.econ.deal_day=g.econ.day
-		buyer=(g.econ.day-1)%BUYERS.size()
-		duration=100.0 if long_trip(buyer) else 75.0
+		duration=100.0 if long_trip(buyer,supplier) else 75.0
 	else:
 		if g.econ.visits[i]==g.econ.day:return
 		g.econ.visits[i]=g.econ.day
@@ -189,6 +239,8 @@ func start(i:int)->void:
 	g._close_modal()
 	if inside():
 		haul=0
+		found=0
+		searching=-1
 		previous_yaw=g.camera_yaw
 		previous_pitch=g.camera_pitch
 		build_room()
@@ -196,14 +248,14 @@ func start(i:int)->void:
 		g.has_target=false
 		g.minimap.hide()
 		g.car_button.hide()
-		place(BASE+Vector3(0,.1,3.8),0,.22)
-		g._note("Contrat rare • Cherche les objets dorés." if rare else "Approche des objets roses. Ressors avant l’alarme.",4)
+		place(BASE+Vector3(0,.1,5.75),0,.22)
+		g._note("Fouille les meubles • 1 objet en bas et 2 en haut. Sortie verte au RDC.",4)
 	else:
 		g._zone(BUYERS[buyer],"CLIENT")
-		if long_trip(buyer):
+		if long_trip(buyer,supplier):
 			loan=g.town.car_model(Color("ffb348"),LOAN_MODEL)
 			g.add_child(loan)
-			loan.position=Vector3(-2,.1,-32)
+			loan.position=Vector3(-2,.1,-32) if supplier==5 else Vector3(2,.1,29)
 			g._note("Voiture orange à côté du contact • Descends pour vendre.",6)
 		else:g._note("Nox • Vente à pied dans la zone jaune.",4)
 	g._refresh_hud()
@@ -223,16 +275,13 @@ func interact()->void:
 	if site<0:
 		g._open_modal("underground")
 	elif inside():
-		if g._near(BASE+EXIT,1.8):
+		if at_exit():
 			finish(true)
 			return
-		var i:=item()
-		if i<0:
-			g._note("Approche d’un objet rose ou de la sortie verte.")
-			return
-		haul+=VALUE[loot_id(i)]
-		props[i].hide()
-		g._note(ITEMS[loot_id(i)]+" dans le sac • "+str(haul)+" € à revendre",2)
+		if searching>=0:return
+		searching=item()
+		elapsed=0.0
+		if searching<0:g._note("Cherche un meuble marqué ou la sortie verte.",2)
 		g._refresh_hud()
 	elif g._near(BUYERS[buyer],2.25):finish(true)
 	else:g._note("Rejoins le client dans le cercle jaune.")
@@ -243,12 +292,13 @@ func finish(success:bool)->void:
 	var message:="Temps écoulé • Gain perdu." if timer<=0 else "Contrat abandonné."
 	if inside():
 		if success:
-			for i in range(3):
-				if not props[i].visible:g.econ.loot[loot_id(i)]+=1
+			for i in range(contents.size()):
+				if contents[i]>=0 and not props[i].visible:g.econ.loot[loot_id(contents[i])]+=1
 			message="Butin de %d € • Rejoins le receleur." % haul if haul>0 else "Tu es ressorti les mains vides."
 		var outside:Vector3=STOPS[site]
 		room.queue_free()
 		props.clear()
+		searching=-1
 		g.minimap.show()
 		g.car_button.show()
 		site=-1
@@ -336,6 +386,29 @@ func label(parent:Node3D,p:Vector3,title:String,color:Color)->void:
 	l.outline_size=9
 	parent.add_child(l)
 
+# The steps are visual. A continuous collider follows their slope for the capsule.
+func staircase(side:float)->void:
+	var t=g.town
+	stair_x=side*6.4
+	var slope:=StaticBody3D.new()
+	room.add_child(slope)
+	slope.rotation.x=atan(.5)
+	slope.position=Vector3(stair_x,1.8,0)-slope.transform.basis.y*.10
+	var collider:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(2.8,.2,Vector2(7.2,STOREY).length())
+	collider.shape=shape
+	slope.add_child(collider)
+	for step in range(20):
+		var h:float=(step+.5)*.18
+		t.box(room,Vector3(stair_x,h-.09,3.42-step*.36),Vector3(2.8,.18,.36),t.mats.wood)
+		t.box(room,Vector3(stair_x,h,3.58-step*.36),Vector3(2.8,.015,.035),t.mats.lamp)
+	t.box(room,Vector3(5.0*side,3.6,0),Vector3(.17,7.2,7.25),t.mats.cream,true)
+	t.box(room,Vector3(stair_x,4.12,3.66),Vector3(2.8,1.04,.14),t.mats.wood,true)
+	t.box(room,Vector3(stair_x,1.75,-3.65),Vector3(2.8,3.5,.14),t.mats.wood,true)
+	label(room,Vector3(stair_x,2.38,3.8),"ÉTAGE ↑",Color("ffdb65"))
+	label(room,Vector3(stair_x,5.94,-3.8),"↓ RDC",Color("ffdb65"))
+
 func build_room()->void:
 	room=Node3D.new()
 	g.add_child(room)
@@ -343,41 +416,78 @@ func build_room()->void:
 	var t=g.town
 	var m=t.mats
 	var accent=m.teal if site%2==0 else m.brick
-	t.box(room,Vector3(0,-.1,0),Vector3(10.4,.2,10.4),m.wood,true)
-	t.box(room,Vector3(0,3.7,0),Vector3(10.4,.2,10.4),m.cream,true)
-	for side in [-1,1]:
-		t.box(room,Vector3(side*5.1,1.8,0),Vector3(.2,3.6,10.4),m.cream,true)
-		t.box(room,Vector3(0,1.8,side*5.1),Vector3(10.4,3.6,.2),accent,true)
-		t.box(room,Vector3(side*2.7,1.95,-4.95),Vector3(2.5,1.65,.08),m.glass)
-		t.box(room,Vector3(side*2.7,1.95,-4.89),Vector3(.06,1.65,.08),m.frame)
-		var light:=OmniLight3D.new()
-		light.position=Vector3(side*2.5,3,0)
-		light.omni_range=9
-		light.light_energy=2.1
-		light.light_color=Color("ffe1bb")
-		room.add_child(light)
-	t.box(room,Vector3(0,1.2,4.95),Vector3(1.7,2.4,.08),m.wood)
-	t.box(room,EXIT,Vector3(2.4,.05,1.2),t.material(Color("27df98"),.5))
-	label(room,Vector3(0,2.65,4.78),"SORTIE",Color("45ffb3"))
-	t.box(room,Vector3(0,.015,0),Vector3(4,.03,3.5),accent)
-	t.box(room,Vector3(-4,.32,1.8),Vector3(1.5,.64,3.4),m.fabric,true)
-	t.box(room,Vector3(-4.65,.8,1.8),Vector3(.32,.68,3.4),accent)
-	for z in [.6,3.0]:t.box(room,Vector3(-4,.77,z),Vector3(.7,.3,.5),m.cream)
-	if site>=2:
-		t.box(room,Vector3(0,.6,-3.9),Vector3(3.1,1.2,.9),m.wood,true)
-		t.box(room,Vector3(0,2.03,-4.8),Vector3(2.7,1.45,.12),m.rubber)
-	else:
-		t.box(room,Vector3(0,.32,-3.45),Vector3(2.75,.64,2.6),m.wood,true)
-		t.box(room,Vector3(0,.73,-3.45),Vector3(2.7,.22,2.55),m.frame)
-		for x in [-.65,.65]:t.box(room,Vector3(x,.91,-4.2),Vector3(1,.15,.55),accent)
-	for i in range(3):
-		var p:Vector3=SPOTS[i]
-		t.box(room,p+Vector3.UP*.43,Vector3(1.3,.86,1.18),m.wood,true)
+	var side:=1.0 if site%2==0 else -1.0
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=(site+1)*457+g.econ.day*103
+	t.box(room,Vector3(0,-.1,0),Vector3(15.6,.2,15.6),m.wood,true)
+	t.box(room,Vector3(0,7.3,0),Vector3(15.6,.2,15.6),m.cream,true)
+	t.box(room,Vector3(-1.4*side,3.5,0),Vector3(12.8,.2,15.6),m.wood,true)
+	for sign_side in [-1,1]:
+		t.box(room,Vector3(sign_side*7.9,3.6,0),Vector3(.2,7.2,15.8),m.cream,true)
+		t.box(room,Vector3(0,3.6,sign_side*7.9),Vector3(15.8,7.2,.2),accent,true)
+		t.box(room,Vector3(6.4*side,3.5,sign_side*5.7),Vector3(2.8,.2,4.2),m.wood,true)
+	staircase(side)
+	t.box(room,Vector3(0,1.23,7.73),Vector3(1.7,2.46,.1),m.wood)
+	t.box(room,EXIT,Vector3(2.4,.05,1.65),t.material(Color("27df98"),.5))
+	label(room,Vector3(0,2.67,7.5),"SORTIE",Color("45ffb3"))
+	SPOTS.clear()
+	contents.clear()
+	var downstairs:=rng.randi_range(0,2)
+	var empty:=rng.randi_range(0,2)
+	var ids:Array[int]=[0,1,2]
+	ids.shuffle()
+	for floor_id in range(2):
+		var y:float=STOREY*floor_id
+		# Two side rooms have independent doors. The hall joins both stair landings.
+		var gap:=rng.randf_range(2.3,4.9)
+		for zside in [-1,1]:
+			var edge:=gap-1.12
+			var far_edge:=gap+1.12
+			t.box(room,Vector3(-2*side,y+1.7,zside*(7.8+far_edge)*.5),Vector3(.16,3.4,7.8-far_edge),m.cream,true)
+			t.box(room,Vector3(-2*side,y+1.7,zside*edge*.5),Vector3(.16,3.4,edge),m.cream,true)
+			t.box(room,Vector3(-2*side,y+3.0,zside*gap),Vector3(.19,.8,2.24),m.wood,true)
+			t.box(room,Vector3(-5*side,y+1.86,zside*7.72),Vector3(3,1.6,.08),m.glass)
+			t.box(room,Vector3(-5*side,y+1.86,zside*7.65),Vector3(.07,1.62,.06),m.frame)
+			t.box(room,Vector3(-4.9*side,y+.016,zside*3.7),Vector3(3,.03,3.3),accent)
+			var light:=OmniLight3D.new()
+			light.position=Vector3(-3.1*side,y+2.9,zside*3.8)
+			light.omni_range=9
+			light.light_energy=1.65
+			light.light_color=Color("ffe1bb")
+			room.add_child(light)
+			var z:float=zside*rng.randf_range(1.55,6.45)
+			SPOTS.append(Vector3(-7*side,y,z))
+			var bed:bool=(site+floor_id+(1 if zside>0 else 0))%2==0
+			var bz:float=zside*(6.35 if bed else 1.05)
+			t.box(room,Vector3(-4.33*side,y+.31,bz),Vector3(2.45,.62,2.25 if bed else 1.05),m.wood,true)
+			t.box(room,Vector3(-4.33*side,y+.72,bz),Vector3(2.4,.21,2.18 if bed else 1.0),m.fabric)
+			t.box(room,Vector3(-4.33*side,y+.94,bz+zside*(.8 if bed else -.42)),Vector3(1.8,.21 if bed else .67,.38),m.frame if bed else accent)
+		t.box(room,Vector3(-4.9*side,y+1.7,0),Vector3(5.8,3.4,.17),accent,true)
+		t.box(room,Vector3(1.5*side,y+.02,0),Vector3(4.5,.04,5.8),accent)
+		var hall:=OmniLight3D.new()
+		hall.position=Vector3(3*side,y+3,0)
+		hall.omni_range=10
+		hall.light_energy=2
+		room.add_child(hall)
+		SPOTS.append(Vector3(4.25*side,y,rng.randf_range(-2.2,2.2)))
+		for slot in range(3):
+			var occupied:bool=slot==downstairs if floor_id==0 else slot!=empty
+			contents.append(ids.pop_back() if occupied else -1)
+	for index in range(SPOTS.size()):
+		var p:Vector3=SPOTS[index]
+		t.box(room,p+Vector3.UP*.43,Vector3(1.08,.86,1.32),m.wood,true)
+		for drawer in range(3):
+			t.box(room,p+Vector3(0,.16+.26*drawer,0),Vector3(1.13,.052,.44),m.metal)
+		var marker:=Node3D.new()
+		marker.position=p+Vector3.UP*.87
+		room.add_child(marker)
+		props.append(marker)
+		label(marker,Vector3.UP*.96,"FOUILLER",Color("ffce45") if rare else PINK)
+		var i:=contents[index]
+		if i<0:continue
 		var obj:=Node3D.new()
-		obj.position=p+Vector3.UP*.87
-		room.add_child(obj)
-		props.append(obj)
-		label(obj,Vector3.UP*.87,ITEMS[loot_id(i)]+" • %d €" % VALUE[loot_id(i)],Color("ffce45") if rare else PINK)
+		marker.add_child(obj)
+		obj.hide()
 		if rare:
 			var gold=t.material(Color("ffbb39"),.19,.76)
 			match i:

@@ -363,7 +363,7 @@ func _physics_process(delta: float) -> void:
 	movement = movement.limit_length()
 	# Recompute after look input on every tick, including uninterrupted drags.
 	var direction:=Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
-	var walk_speed := 3.25 if is_instance_valid(parcel) else 5.6
+	var walk_speed := 3.95 if underground.inside() else 3.25 if is_instance_valid(parcel) else 5.6
 	var borrowed:=drive_mode and is_instance_valid(underground.loan)
 	var model_id:int=underground.LOAN_MODEL if borrowed else econ.car
 	var max_speed: float = float(Vehicles.TOP_SPEED[model_id]) if drive_mode else walk_speed
