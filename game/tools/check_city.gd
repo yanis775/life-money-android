@@ -168,6 +168,37 @@ func _run() -> void:
 	if game.uhd_view.size!=Vector2i(3840,2160) or Engine.max_fps!=60 or game.adaptive:
 		quit(1)
 		return
+	if not game._fixed_uhd() or game.camera_blur.visible or game.blur_rect.visible:
+		quit(1)
+		return
+	var old_yaw:float=game.camera_yaw
+	var old_pitch:float=game.camera_pitch
+	game.orbit_yaw=PI-.01
+	game.orbit_pitch=.1
+	game.camera_pitch=.1
+	game.camera_yaw=-PI+.01
+	var prior:=Vector3(0,sin(.1),cos(.1)).rotated(Vector3.UP,PI-.01)
+	for i in range(90):
+		var axis:Vector3=game._orbit_direction(1.0/60)
+		if prior.angle_to(axis)>.006 or not axis.is_normalized():
+			push_error("UHD camera wrap failed")
+			quit(1)
+			return
+		prior=axis
+		var close:float=game._safe_arm(.85,1.0/60)
+		var clear:float=game._safe_arm(6.5,1.0/60)
+		if close>.851 or clear-close>.5:
+			push_error("UHD obstacle recovery failed")
+			quit(1)
+			return
+	game.camera_yaw=old_yaw
+	game.camera_pitch=old_pitch
+	game._set_quality(4)
+	game._close_modal()
+	if game._fixed_uhd() or game.uhd_view.size!=Vector2i(1920,1080):
+		quit(1)
+		return
+	print("ORBIT_OK 90 ticks, yaw wrap, obstacle recovery, adaptive restored")
 	game._set_quality(2)
 	game._close_modal()
 	print("FPS_MODES_OK adaptive and fixed 60 cap")

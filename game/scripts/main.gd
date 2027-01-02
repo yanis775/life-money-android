@@ -81,6 +81,35 @@ var perf_label: Label
 var render_scale:=.8
 const MAX_SCALE:Array[float]=[.60,.70,.82]
 var adaptive:=false
+var orbit_yaw:=0.0
+var orbit_pitch:=0.0
+var arm_length:=6.5
+var focus_y:=0.0
+
+func _fixed_uhd()->bool:
+	return is_instance_valid(uhd_view) and not adaptive
+
+func _reset_orbit()->void:
+	var focus:=player.global_position+Vector3.UP*1.3
+	var offset:=camera.global_position-focus
+	focus_y=focus.y
+	arm_length=maxf(.32,offset.length())
+	orbit_yaw=atan2(offset.x,offset.z)
+	orbit_pitch=atan2(offset.y,Vector2(offset.x,offset.z).length())
+
+func _orbit_direction(dt:float)->Vector3:
+	# Filter angles on the shortest arc, including the wrap at 360 degrees.
+	var weight:=1.0-exp(-14.0*dt)
+	orbit_yaw=wrapf(lerp_angle(orbit_yaw,camera_yaw,weight),-PI,PI)
+	orbit_pitch=lerpf(orbit_pitch,camera_pitch,weight)
+	return Vector3(0,sin(orbit_pitch),cos(orbit_pitch)).rotated(Vector3.UP,orbit_yaw)
+
+func _safe_arm(limit:float,dt:float)->float:
+	# Retract before the wall. Ease out to avoid jumps between adjacent faces.
+	limit=maxf(.32,limit)
+	arm_length=minf(limit,lerpf(arm_length,limit,1.0-exp(-5.0*dt)))
+	return arm_length
+
 var frame_elapsed:=0.0
 var frame_count:=0
 var smooth_windows:=0
@@ -393,6 +422,11 @@ func _physics_process(delta: float) -> void:
 	var target := player.global_position+Vector3(0,1.3,0)
 	var distance := 6.5 if not drive_mode else 9.0
 	var offset := Vector3(0,sin(camera_pitch)*distance,cos(camera_pitch)*distance).rotated(Vector3.UP,camera_yaw)
+	var fixed:=_fixed_uhd()
+	if fixed:
+		focus_y=lerpf(focus_y,target.y,1.0-exp(-13.0*delta)) if absf(focus_y-target.y)<1.0 else target.y
+		target.y=focus_y
+		offset=_orbit_direction(delta)*distance
 	# Keep the orbit clear of the pavement, then pitch the view above the horizon.
 	var lift:=maxf(0.0,.62-target.y-offset.y)
 	offset.y+=lift
@@ -400,21 +434,30 @@ func _physics_process(delta: float) -> void:
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var desired := target+offset
-	if not hit.is_empty():
-		desired = hit.position + hit.normal*0.45
-	camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
-	camera.look_at(target+Vector3.UP*lift)
+	if fixed:
+		var limit:=offset.length()
+		if not hit.is_empty():
+			limit=target.distance_to(hit.position)-.38
+		var axis:=offset.normalized()
+		camera.global_position=target+axis*_safe_arm(limit,delta)
+		# Keep the look direction independent of collision distance.
+		camera.look_at(camera.global_position-offset+Vector3.UP*lift,Vector3.UP)
+	else:
+		if not hit.is_empty():
+			desired = hit.position + hit.normal*0.45
+		camera.global_position = camera.global_position.lerp(desired,minf(1.0,delta*7.0))
+		camera.look_at(target+Vector3.UP*lift)
 	town.optics.sync(camera,econ.quality)
 	if is_instance_valid(camera_blur):
 		var mobile_render:=RenderingServer.get_current_rendering_method()!="gl_compatibility"
 		var moving_camera:=turn.length()>0.05 or pace>4.5
-		camera_blur.visible=econ.quality==2 and mobile_render and moving_camera and render_scale>=.75 and not adaptive
+		camera_blur.visible=econ.quality==2 and mobile_render and moving_camera and render_scale>=.75 and not is_instance_valid(uhd_view)
 		camera_blur_mat.set_shader_parameter("previous_view_projection",old_camera_projection)
 		camera_blur_mat.set_shader_parameter("strength",(.35 if drive_mode else .18) if moving_camera else 0.0)
 	dust.position = player.position
 	dust.emitting = econ.quality>0 and (drive_mode and pace>7.5 or job_index==0 and job_step>0 and pace>0.8)
 	if blur_rect:
-		blur_rect.visible = econ.quality==2 and RenderingServer.get_current_rendering_method()=="gl_compatibility" and drive_mode and pace>7.5
+		blur_rect.visible = econ.quality==2 and not fixed and RenderingServer.get_current_rendering_method()=="gl_compatibility" and drive_mode and pace>7.5
 		blur_mat.set_shader_parameter("strength",clampf((pace-7.5)/550.0,0.0,0.026))
 	if job_index==0 and job_step>0:
 		for i in range(town.lawn_tiles.size()):
@@ -1084,7 +1127,7 @@ func _open_modal(kind: String) -> void:
 			_title("RÉGLAGES","4K fixe et Fluidité sont actifs pour cette session.")
 			for i in range(3):
 				_button(modal_list,["Économie • 30 FPS • 48 m","Équilibré • 45 FPS • 64 m • résolution auto","Ultra • 60 FPS • 80 m • résolution auto"][i]+("  ✓" if econ.quality==i and not is_instance_valid(uhd_view) else ""),_set_quality.bind(i))
-			_button(modal_list,"4K fixe • 3840 × 2160 • 60 FPS max"+("  ✓" if is_instance_valid(uhd_view) and not adaptive else ""),_set_quality.bind(3))
+			_button(modal_list,"4K fixe • caméra stabilisée • 60 FPS max"+("  ✓" if is_instance_valid(uhd_view) and not adaptive else ""),_set_quality.bind(3))
 			_button(modal_list,"Fluidité • 720p à 4K • cible 60 FPS"+("  ✓" if adaptive else ""),_set_quality.bind(4))
 			_button(modal_list,"Sauvegarder la partie",_save_and_close)
 			_button(modal_list,"Retour au téléphone",func(): _open_modal("phone"))
@@ -1304,6 +1347,10 @@ func _save_and_close() -> void:
 	_close_modal()
 
 func _render_uhd(enabled: bool) -> void:
+	if enabled:
+		camera_blur.hide()
+		blur_rect.hide()
+		if not adaptive: _reset_orbit()
 	if enabled==is_instance_valid(uhd_view):
 		return
 	if enabled:
