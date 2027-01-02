@@ -24,6 +24,7 @@ jobs:
           src="$RUNNER_TEMP/rivage/Assets"
           dest=Unity/Assets/Resources
           mkdir -p "$dest"/{RivageData,Surfaces}
+          cp "$src/RivageData/"{Auto,Logement}*.bytes "$dest/RivageData/"
           cp "$src/Rivage.bytes" "$dest/"
           cp "$src/RivageData/Ville.bytes" "$src/RivageData/Index.json" "$dest/RivageData/"
           cp "$src/Surfaces/"*.png "$dest/Surfaces/"
@@ -31,6 +32,9 @@ jobs:
           import json,struct,pathlib
           p=pathlib.Path('Unity/Assets/Resources')
           entries=json.loads((p/'RivageData/Index.json').read_text())['sets']
+          assert len(entries)==106
+          for entry in entries:
+              assert (p/'RivageData'/(entry['id']+'.bytes')).stat().st_size>100
           assert entries[0]['count']==21614 and entries[0]['id']=='Ville'
           assert struct.unpack_from('<I',(p/'RivageData/Ville.bytes').read_bytes())[0]==2903
           assert struct.unpack_from('<I',(p/'Rivage.bytes').read_bytes())[0]==33184
@@ -41,6 +45,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "$dest"
           if ! git diff --cached --quiet; then
-            git commit -m "Ajouter les ressources vérifiées de Rivage à la scène mobile"
+            git commit -m "Intégrer les 12 voitures et 93 logements exportés de la partie Godot"
             git push origin HEAD:refs/heads/unity-android
           fi
