@@ -266,10 +266,10 @@ func _nearest_vehicle() -> int:
 	return found
 
 func _toggle_car() -> void:
-	if underground.site>=0:
-		_note("Contrat à pied • Téléphone pour abandonner.")
-		return
 	if modal_kind!="":
+		return
+	if underground.site>=0:
+		underground.toggle_loan()
 		return
 	if job_index>=0 and job_step>0:
 		_note("Termine ton activité à pied.")
@@ -364,10 +364,12 @@ func _physics_process(delta: float) -> void:
 	# Recompute after look input on every tick, including uninterrupted drags.
 	var direction:=Vector3(movement.x,0,movement.y).rotated(Vector3.UP,camera_yaw)
 	var walk_speed := 3.25 if is_instance_valid(parcel) else 5.6
-	var max_speed: float = float(Vehicles.TOP_SPEED[econ.car]) if drive_mode else walk_speed
-	if drive_mode and econ.fuel<=0:
+	var borrowed:=drive_mode and is_instance_valid(underground.loan)
+	var model_id:int=underground.LOAN_MODEL if borrowed else econ.car
+	var max_speed: float = float(Vehicles.TOP_SPEED[model_id]) if drive_mode else walk_speed
+	if drive_mode and not borrowed and econ.fuel<=0:
 		max_speed=0.0
-	var acceleration: float=float(Vehicles.ACCELERATION[econ.car]) if drive_mode else 21.0
+	var acceleration: float=float(Vehicles.ACCELERATION[model_id]) if drive_mode else 21.0
 	if direction.length()<0.05:
 		acceleration=maxf(acceleration,18.0)
 	# Vector movement limits diagonal speed to the vehicle's actual top speed.
@@ -389,11 +391,13 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(car_visual):
 			car_visual.rotation.y = lerp_angle(car_visual.rotation.y,angle,minf(1,delta*6))
 			driving_collision.rotation.y=car_visual.rotation.y
-	if drive_mode:
+	if drive_mode and not borrowed:
 		econ.fuel = maxf(0.0,econ.fuel-pace*delta*float(Vehicles.FUEL_RATE[econ.car]))
 		econ.car_at_slot[econ.car]=false
 		econ.car_positions[econ.car]=Vector3(player.position.x,0.0,player.position.z)
 		econ.car_angles[econ.car]=car_visual.rotation.y
+	elif borrowed:
+		pass
 	elif has_avatar:
 		var travel:=player.get_position_delta()
 		var actual:=minf(pace,Vector2(travel.x,travel.z).length()/maxf(delta,.001))
@@ -803,7 +807,9 @@ func _refresh_hud() -> void:
 		context_button.text="Maison"
 	else:
 		context_button.text="Interagir"
-	if drive_mode:
+	if is_instance_valid(underground.loan):
+		car_button.text="Descendre • %d km/h" % roundi(vehicle_speed*3.6) if drive_mode else "Voiture de prêt"
+	elif drive_mode:
 		car_button.text="Descendre • %d km/h\nCarburant %d%%" % [roundi(vehicle_speed*3.6),roundi(econ.fuel)]
 	elif econ.fleet_count()>0:
 		car_button.text="Monter • %d voiture%s" % [econ.fleet_count(),"s" if econ.fleet_count()>1 else ""]
@@ -834,13 +840,15 @@ func _refresh_hud() -> void:
 	if underground.site>=0:
 		mission_label.text=underground.hud()
 		job_bar.visible=true
-		progress=underground.timer/(35.0 if underground.inside() else 50.0)
+		progress=underground.timer/underground.duration
 	minimap.yaw=camera_yaw
 	job_bar.value=progress*100
 	minimap.player_pos=player.position
 	minimap.objective=mission_target
 	minimap.objective_visible=has_target
 	minimap.vehicle_markers.clear()
+	if is_instance_valid(underground.loan) and not drive_mode:
+		minimap.vehicle_markers.append(underground.loan.position)
 	for node in parked_cars.values():
 		if is_instance_valid(node) and node.visible:
 			minimap.vehicle_markers.append(node.position)

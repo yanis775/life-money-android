@@ -26,6 +26,7 @@ var foliage_batches: Array[MultiMeshInstance3D] = []
 var turf:=ShaderMaterial.new()
 var locals:Array[PackedScene]=[]
 var population:=0
+var residences:Array[Vector3]=[]
 
 var leaf_card_mesh: QuadMesh
 var shrub_rng:=RandomNumberGenerator.new()
@@ -286,6 +287,8 @@ func cylinder(parent: Node3D,p: Vector3,r: float,h: float,mat: Material) -> Mesh
 	return m
 
 func house(p: Vector3,rot: float,tall: bool) -> void:
+	if not p.is_equal_approx(home_position+Vector3(-6,0,0)):
+		residences.append(p+Vector3(0,0,4.7).rotated(Vector3.UP,rot))
 	var n:=Node3D.new()
 	n.position=p
 	n.rotation.y=rot

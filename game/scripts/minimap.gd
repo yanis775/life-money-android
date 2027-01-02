@@ -73,6 +73,9 @@ func _draw()->void:
 			draw_circle(loc-Vector2(.55,.55),zoom()*1.26,Color("529451"))
 	for pin in pins:
 		var pt:=project_pos(pin[0])
+		if pin[1]=="residence":
+			draw_circle(pt,3.8 if expanded else 2.8,Color("ff6199"))
+			continue
 		draw_circle(pt,7,Color("172831"))
 		draw_circle(pt,5,Color(COLORS[pin[1]]))
 		if pin[1]=="service": draw_rect(Rect2(pt-Vector2(2,2),Vector2(4,4)),Color("133656"))

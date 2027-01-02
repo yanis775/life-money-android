@@ -18,3 +18,5 @@ V2.2 — Poly Haven CC0 (Dirt Floor, Clay Roof Tiles, White Rough Plaster, Tree 
 2.5.1 — Caméra 4K fixe sans flou de mouvement, angles filtrés et retour progressif après un obstacle.
 
 2.6.0 — Téléphone → Marché noir. Quatre logements, receleur, vente fictive de Nox. Les repères roses sont accessibles à pied. Le butin est sauvegardé à la sortie et payé à la revente.
+
+2.7.0 — Toutes les maisons des voisins sont accessibles. Le receleur propose une adresse rare tous les deux jours et cinq paliers de temps. Nox accorde 75 s ou 100 s avec un véhicule temporaire à partir de 90 m.

@@ -360,7 +360,19 @@ func check_underground(game)->bool:
 	var u=game.underground
 	var spawn:Vector3=game.player.position
 	var cash:float=game.econ.cash
+	game.econ.alarm_level=0
+	game.econ.tip_id=-1
+	game.econ.tip_day=-1
+	game.econ.day=1
 	game.econ.visits.fill(0)
+	if u.STOPS.size()!=game.town.residences.size()+4 or u.STOPS.size()<65:
+		print("HOUSE_COUNT ",u.STOPS.size()," ",game.town.residences.size())
+		return false
+	for i in range(u.STOPS.size()):
+		game.player.position=u.STOPS[i]
+		if u.nearby()!=i:
+			print("DOOR_MISMATCH ",i," ",game.player.position)
+			return false
 	game.econ.loot.fill(0)
 	game.econ.deal_day=0
 	for p in u.STOPS+u.BUYERS:
@@ -405,8 +417,59 @@ func check_underground(game)->bool:
 	game.econ.deal_day=0
 	game.player.position=u.STOPS[5]
 	u.start(5)
-	u.tick(51)
+	if u.duration!=75 or is_instance_valid(u.loan):return false
+	u.tick(76)
 	if u.site!=-1 or game.econ.cash!=cash+1910:return false
 	game.player.position=spawn
-	print("UNDERGROUND_OK 4 interiors, loot, resale, save, timeout, Nox and duplicate guards")
+	game.player.position=u.STOPS[4]
+	game.econ.cash=10000
+	for n in range(6):u.upgrade()
+	if game.econ.alarm_level!=5 or game.econ.cash!=1100:return false
+	u.request_tip()
+	var premium:int=game.econ.tip_id
+	if premium<6 or game.mission_target!=u.STOPS[premium]:return false
+	restored.load_game()
+	if restored.tip_id!=premium or restored.alarm_level!=5:return false
+	game.player.position=u.STOPS[premium]
+	game._interact()
+	u.start(premium)
+	if not u.rare or u.duration!=60:return false
+	for p in u.SPOTS:
+		game.player.position=u.BASE+p+Vector3.FORWARD
+		game._interact()
+	game.player.position=u.BASE+u.EXIT
+	game._interact()
+	if u.price()!=2900:return false
+	game.player.position=u.STOPS[4]
+	u.sell()
+	u.request_tip()
+	if game.econ.tip_id!=-1 or game.econ.cash!=4000:return false
+	var fleet:Array=game.econ.owned_cars.duplicate()
+	var fuel:Array=game.econ.car_fuels.duplicate()
+	var chosen:int=game.econ.car
+	for n in range(3):
+		game.econ.day=2
+		game.econ.deal_day=0
+		game.player.position=u.STOPS[5]
+		game._interact()
+		u.start(5)
+		if u.duration!=100 or not is_instance_valid(u.loan):return false
+		game._toggle_car()
+		if not game.drive_mode or game.car_visual!=u.loan:return false
+		if n==0:u.tick(101)
+		elif n==1:u.finish(false)
+		else:
+			game.player.position=u.BUYERS[u.buyer]
+			game.vehicle_speed=0
+			game._toggle_car()
+			game._interact()
+		if u.site!=-1 or game.drive_mode or is_instance_valid(u.loan):return false
+		if chosen!=game.econ.car or fleet!=game.econ.owned_cars or fuel!=game.econ.car_fuels:return false
+	if game.econ.cash!=4320:return false
+	game.econ.day=3
+	game.player.position=u.STOPS[4]
+	u.request_tip()
+	if game.econ.tip_id<0:return false
+	game.player.position=spawn
+	print("UNDERGROUND_OK houses ",game.town.residences.size()," rare loot, 5 tiers, loan expiry, cancel, delivery, garage isolation")
 	return true
