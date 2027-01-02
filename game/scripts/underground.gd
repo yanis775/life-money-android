@@ -452,9 +452,9 @@ func build_room()->void:
 			# Window trim, pelmet, folded curtains and foot moulding.
 			t.box(room,Vector3(-5*side,y+.99,zside*7.58),Vector3(3.38,.085,.38),m.wood)
 			t.box(room,Vector3(-5*side,y+2.86,zside*7.56),Vector3(3.96,.07,.07),m.metal)
-			for edge in [-1,1]:
+			for curtain_side in [-1,1]:
 				for fold in range(4):
-					t.box(room,Vector3((-5+edge*(1.46+.12*fold))*side,y+1.72,zside*(7.51+.055*(fold%2))),Vector3(.137,2.21,.085),m.fabric)
+					t.box(room,Vector3((-5+curtain_side*(1.46+.12*fold))*side,y+1.72,zside*(7.51+.055*(fold%2))),Vector3(.137,2.21,.085),m.fabric)
 			t.box(room,Vector3(-4.9*side,y+.08,zside*7.74),Vector3(5.75,.16,.07),m.frame)
 			t.box(room,Vector3(-4.9*side,y+.016,zside*3.7),Vector3(3,.03,3.3),accent)
 			var light:=OmniLight3D.new()
