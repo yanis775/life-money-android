@@ -30,10 +30,11 @@ jobs:
           var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p));
           var assembly=CSharpCompilation.Create("Rivage",trees,refs,new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
           var errors=assembly.GetDiagnostics().Where(d=>d.Severity==DiagnosticSeverity.Error).ToArray();
-          foreach(var e in errors.Where(d=>!new[]{"CS0246","CS0103","CS1061","CS0012","CS0029","CS1503","CS0234","CS0117","CS0019","CS0023","CS8130","CS0428","CS1950","CS8131","CS0173","CS1662","CS1729","CS0119"}.Contains(d.Id))) Console.WriteLine(e);
+          var unexpected=errors.Where(d=>!new[]{"CS0246","CS0103","CS1061","CS0012","CS0029","CS1503","CS0234","CS0117","CS0019","CS0023","CS8130","CS0428","CS1950","CS8131","CS0173","CS1662","CS1729","CS0119"}.Contains(d.Id)).ToArray();
+          foreach(var e in unexpected) Console.WriteLine(e);
           var syntax=trees.SelectMany(t=>t.GetDiagnostics()).Where(d=>d.Severity==DiagnosticSeverity.Error).ToArray();
           foreach(var e in syntax)Console.WriteLine(e);
           Console.WriteLine($"{trees.Length} fichiers, {syntax.Length} erreurs de syntaxe. Pas de référence Unity.");
-          return syntax.Length==0 && trees.Length>=10 ? 0 : 1;
+          return unexpected.Length==0 && syntax.Length==0 && trees.Length>=10 ? 0 : 1;
           CS
           dotnet run -- "$GITHUB_WORKSPACE/Unity/Assets"

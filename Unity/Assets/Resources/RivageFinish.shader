@@ -23,6 +23,12 @@ float4 frag(v2f_img i):SV_Target{
         float streak=step(.8,hash(floor(grid)))*saturate(1-abs(frac(grid.x)-.5)*12)*smoothstep(.65,1,frac(grid.y));
         col+=streak*.24;
     }
+    float3 glow=0;
+    [unroll] for(int k=0;k<4;k++){
+        float2 offset=float2((k%2)*2-1,(k/2)*2-1)*float2(.002,.004);
+        glow+=max(0,tex2D(_MainTex,uv+offset).rgb-.82);
+    }
+    col+=.18*glow;
     col*=lerp(float3(.81,.93,1.09),float3(1.05,1.01,.94),_Weather.y);
     return float4(col*(1-.28*dot(p,p)),1);
 }

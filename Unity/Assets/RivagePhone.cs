@@ -32,6 +32,7 @@ public sealed partial class RivageDemo {
             if(t.fingerId==left){move=release?Vector2.zero:Vector2.ClampMagnitude((t.position-a)/Radius,1);if(release)left=-1;}
             if(t.fingerId==right){look=release?Vector2.zero:Vector2.ClampMagnitude((t.position-b)/Radius,1);if(release)right=-1;}
         }
+        if(Input.touchCount==0)ResetTouch();
         if(Input.GetKeyDown(KeyCode.Escape))Menu(menu==""?"Téléphone":"");
     }
     void Fill(Rect r,Color color){GUI.color=color;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;}
@@ -143,7 +144,12 @@ public sealed partial class RivageDemo {
             if(d.tip<0&&d.day>=d.tipDay+2)Row(3,"Adresse rare   •   Jusqu’à 2 900 €",("Demander",Tip));
         }
         if(k==4||k==5){
-            if(d.deals<6)Row(4,"Nox   •   "+(Vector3.Distance(doors[k],BUYERS[(d.day-1+d.deals)%3])>=90?"100 s avec voiture de prêt":"75 s à pied"),("Vente 320 €",()=>Contract(k)));
+            if(d.deals<6){
+                bool longRoute=Vector3.Distance(doors[k],BUYERS[(d.day-1+d.deals)%3])>=90;
+                string details=longRoute?"100 s avec voiture de prêt":"75 s à pied";
+                Action startSale=()=>Contract(k);
+                Row(4,"Nox   •   "+details,("Vente 320 €",startSale));
+            }
         }else if(k>=0){
             if(d.visits[k]==d.day)Row(2,"Adresse déjà visitée aujourd’hui");
             else Row(2,DoorName(k)+$"   •   {35+d.level*5} s   •   2 niveaux",("Cambrioler",()=>Contract(k)));

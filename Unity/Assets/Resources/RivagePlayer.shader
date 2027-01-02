@@ -1,11 +1,12 @@
 Shader "LifeMoney/Rivage" {
+    Properties { _Coat("Vêtement",Color)=(1,1,1,1) }
     SubShader {
         Tags { "RenderType"="Opaque" }
         Cull Off
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
         #pragma target 3.0
-        float4 _Stride;
+        float4 _Stride,_Coat;
         float2 swing(float2 p,float y,float a){
             p.x-=y;
             return float2(p.x*cos(a)-p.y*sin(a)+y,p.x*sin(a)+p.y*cos(a));
@@ -37,7 +38,7 @@ Shader "LifeMoney/Rivage" {
             o.parts=v.texcoord1.xy;
         }
         void surf(Input i, inout SurfaceOutputStandard o) {
-            o.Albedo=i.paint.rgb;
+            o.Albedo=i.paint.rgb*lerp(float3(1,1,1),_Coat.rgb,i.parts.y);
             o.Smoothness=0.28+0.19*i.parts.x-0.18*i.parts.y;
             o.Metallic=0;
             o.Alpha=1;

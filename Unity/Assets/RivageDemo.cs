@@ -72,6 +72,20 @@ public sealed partial class RivageDemo : MonoBehaviour {
         go.GetComponent<Renderer>().sharedMaterial=mat;
         return go;
     }
+    Material sky;
+    readonly System.Collections.Generic.List<Transform> residents=new System.Collections.Generic.List<Transform>();
+    void Resident(Vector3 p,int id){
+        var npc=new GameObject("Habitant");
+        npc.AddComponent<MeshFilter>().sharedMesh=actor.GetComponent<MeshFilter>().sharedMesh;
+        var renderer=npc.AddComponent<MeshRenderer>();
+        var coat=new Material(avatar.sharedMaterial);
+        coat.SetColor("_Coat",Color.HSVToRGB(Mathf.Repeat(id*.381f,1),.54f,.91f));
+        renderer.sharedMaterial=coat;
+        npc.transform.position=p;
+        npc.transform.localScale=Vector3.one*(.92f+id%5*.033f);
+        npc.transform.rotation=Quaternion.Euler(0,245+id%4*11,0);
+        residents.Add(npc.transform);
+    }
     void Initialize(){
         avatar=actor.GetComponent<Renderer>();
         var catalog=JsonUtility.FromJson<RivageCity.Catalogue>(Resources.Load<TextAsset>("RivageData/Index").text);
@@ -91,7 +105,16 @@ public sealed partial class RivageDemo : MonoBehaviour {
         headlights.type=LightType.Spot;headlights.spotAngle=72;headlights.range=23;headlights.intensity=4;headlights.enabled=false;
         finish=new Material(Resources.Load<Shader>("RivageFinish"));
         view.gameObject.AddComponent<RivageDisplay>().effect=finish;
-        CaptureMap();Quality();ready=true;
+        CaptureMap();
+        for(int i=0;i<jobs.Length;i++)Resident(jobs[i].start+new Vector3(1.7f,0,-.7f),i);
+        Resident(fence+Vector3.right*.8f,33);Resident(nox+Vector3.right*.8f,34);
+        for(int i=0;i<3;i++)Resident(BUYERS[i]+Vector3.right*.8f,35+i);
+        sky=new Material(Resources.Load<Shader>("RivageSky"));
+        RenderSettings.skybox=sky;view.clearFlags=CameraClearFlags.Skybox;
+        var screen=new GameObject("Écran").AddComponent<Camera>();
+        screen.cullingMask=0;screen.depth=5;screen.clearFlags=CameraClearFlags.SolidColor;
+        screen.backgroundColor=Color.black;
+        Quality();ready=true;
     }
     void CaptureMap(){
         bool fog=RenderSettings.fog;RenderSettings.fog=false;
@@ -161,7 +184,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
             carYaw+=turn;if(right<0)yaw+=turn;
             actor.transform.rotation=Quaternion.Euler(0,carYaw,0);
             velocity=actor.transform.forward*speed;
-            if(Physics.SphereCast(Pos+Vector3.up*.98f,.79f,velocity.normalized,out _,1.06f+velocity.magnitude*dt,~(1<<2)))velocity=Vector3.zero;
+            if(velocity.sqrMagnitude>.0001f&&Physics.SphereCast(Pos+Vector3.up*.98f,.79f,velocity.normalized,out _,1.06f+velocity.magnitude*dt,~(1<<2)))velocity=Vector3.zero;
             if(velocity==Vector3.zero)speed=0;
         }else{
             velocity=Quaternion.Euler(0,yaw,0)*new Vector3(move.x,0,move.y)*(Inside?4.1f:Carry?3.9f:5.6f);
@@ -201,7 +224,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         if(d.resolution==1&&menu==""&&(adaptTime+=dt)>3){
             adaptTime=0;
             if(rolling*d.fps>1.16f&&pixels>730)ResolutionHeight(Mathf.Max(720,pixels-180));
-            else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Screen.height,pixels+180));
+            else if(rolling*d.fps<1.035f&&pixels<Mathf.Min(2160,Screen.height))ResolutionHeight(Mathf.Min(Mathf.Min(2160,Screen.height),pixels+180));
         }
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
         RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
@@ -209,6 +232,13 @@ public sealed partial class RivageDemo : MonoBehaviour {
         RenderSettings.ambientIntensity=.28f+.72f*light;
         RenderSettings.ambientSkyColor=Color.Lerp(new Color(.12f,.16f,.26f),new Color(.64f,.72f,.81f),Inside?.7f:light);
         view.backgroundColor=RenderSettings.fogColor=Color.Lerp(new Color(.025f,.055f,.13f),Color.Lerp(new Color(.6f,.78f,.96f),Color.gray,d.weather*.35f),light);
+        foreach(var npc in residents){
+            bool visible=(npc.position-Pos).sqrMagnitude<1156;
+            if(visible!=npc.gameObject.activeSelf)npc.gameObject.SetActive(visible);
+        }
+        sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,0));
+        sky.SetColor("_Horizon",view.backgroundColor);
+        sky.SetVector("_SunDir",-RenderSettings.sun.transform.forward);
         finish.SetVector("_Weather",new Vector4(Inside?0:d.weather,light,d.blur?Mathf.Abs(speed)*.00044f:0,Time.time));
     }
 }
