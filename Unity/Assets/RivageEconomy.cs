@@ -6,7 +6,7 @@ public sealed partial class RivageDemo {
     [Serializable] class SaveData {
         public float cash=500, hour=8, market=1;
         public int day=1, reputation, jobs, weather, level, tip=-1, tipDay=-1, deals, quality=1, fps=60, resolution=1;
-        public bool blur=true;
+        public bool blur=true, shortView;
         public int[] loot=new int[6], visits=new int[95], shares=new int[3], slots=new int[12];
         public bool[] owns=new bool[12], garages={true,false,false,false}, homes=new bool[6], renovated=new bool[6];
         public Vector3[] parking=new Vector3[12];

@@ -51,6 +51,10 @@ public static class RivageCity
         string map=Map(label);
         var albedo=Resources.Load<Texture2D>(Surfaces+map+"_albedo");
         if(albedo) {
+            if(map=="grass"||map=="asphalt"||map=="paving"||map=="brick"){
+                albedo.anisoLevel=4;
+                albedo.filterMode=FilterMode.Trilinear;
+            }
             m.SetTexture("_MainTex",albedo);
             m.SetTexture("_NormalMap",Resources.Load<Texture2D>(Surfaces+map+"_normal"));
             m.SetTexture("_Packed",Resources.Load<Texture2D>(Surfaces+map+"_orm"));
@@ -100,7 +104,7 @@ public static class RivageCity
             child.transform.SetParent(parent,false);
             child.AddComponent<MeshFilter>().sharedMesh=mesh;
             child.AddComponent<MeshRenderer>().sharedMaterial=mat;
-            if(parent.name=="Rivage" && (mat.name=="cream"||mat.name=="brick"||mat.name=="concrete"||mat.name=="wood"||mat.name=="glass"||mat.name=="teal"||mat.name=="glazing"))
+            if(parent.name=="Rivage" && !label.StartsWith("stone_") && (mat.name=="cream"||mat.name=="brick"||mat.name=="concrete"||mat.name=="wood"||mat.name=="glass"||mat.name=="teal"||mat.name=="glazing"))
                 child.AddComponent<MeshCollider>().sharedMesh=mesh;
         }
     }
@@ -173,6 +177,28 @@ public static class RivageCity
                     string key=label+"_"+wheelId+"_"+cell+"_"+material.GetInstanceID();
                     if(!groups.TryGetValue(key,out var batch))groups[key]=batch=new Batch {mat=material,hub=hub};
                     batch.Add(shape.p,shape.n,shape.f,tr);
+                    if(city&&label=="glazing"&&shape.p.Length==24){
+                        // Transform the exported pane box about its actual world centre.
+                        var box=new Bounds(tr.MultiplyPoint3x4(shape.p[0]),Vector3.zero);
+                        foreach(var p in shape.p)box.Encapsulate(tr.MultiplyPoint3x4(p));
+                        Vector3 size=box.size;
+                        bool side=size.x<size.z;
+                        if(size.y<.5f||Mathf.Min(size.x,size.z)<.001f||Mathf.Max(size.x,size.z)>3)continue;
+                        string trimKey="stone_"+cell;
+                        if(!groups.TryGetValue(trimKey,out var trim)){
+                            trim=new Batch{mat=Surface("concrete",new Color(.81f,.78f,.71f),.76f,0)};
+                            groups.Add(trimKey,trim);
+                        }
+                        for(int lip=0;lip<2;lip++){
+                            float depth=lip==0?.33f:.23f;
+                            float width=(side?size.z:size.x)+(lip==0?.22f:.14f);
+                            float height=lip==0?.085f:.062f;
+                            var scale=new Vector3((side?depth:width)/size.x,height/size.y,(side?width:depth)/size.z);
+                            var target=box.center+Vector3.up*((lip==0?-1:1)*(size.y+height)*.5f);
+                            var matrix=Matrix4x4.TRS(target,Quaternion.identity,scale)*Matrix4x4.Translate(-box.center)*tr;
+                            trim.Add(shape.p,shape.n,shape.f,matrix);
+                        }
+                    }
                 }
             }
         }

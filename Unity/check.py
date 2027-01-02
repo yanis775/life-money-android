@@ -57,7 +57,7 @@ for shader in ['RivagePlayer','RivageSky','RivageFinish','Architecture']:
 game=(assets/'RivageDemo.cs').read_text()
 assert 'GameObject.CreatePrimitive' not in game
 assert game.index('view.transform.SetPositionAndRotation')<game.index('RivageCity.BuildAsset')
-print('Rivage 3.2.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
+print('Rivage 3.3.0 - modèle joueur, catalogue, shaders, démarrage et configuration IL2CPP vérifiés')
 for name in ['grass','brick','concrete','plaster','roof','bark']:
     for suffix in ['normal','albedo','orm']:
         path=assets/'Resources/Surfaces'/(name+'_'+suffix+'.png')
@@ -70,3 +70,13 @@ for file in (assets/'Resources').glob('*.shader'):
 assert 'm_EnableInstancingVariants: 1' in (assets/'Resources/MeadowInstanced.mat').read_text()
 assert {round(struct.unpack_from('<f',raw,8+i*40+24)[0]*4) for i in range(vertices)}==set(range(5))
 print('18 textures HD, cinq groupes anatomiques, matériau instancié vérifiés')
+# Geometric limits and resource dependencies of the long view.
+import math,re
+meadow=(assets/'RivageMeadow.cs').read_text()
+ranges=list(map(int,re.search(r'ends=\{([0-9,]+)\}',meadow).group(1).split(',')))
+assert len(ranges)==3 and 0<ranges[0]<ranges[1]<ranges[2]
+assert math.hypot(300,300)+7<480 and '22:480' in game
+assert 'RivageMeadow.Draw(view,' in game and 'TestPlanesAABB' in meadow
+assert 'MeshInstanced' in meadow and 'batch.Length' in meadow
+assert (assets/'Resources/Surfaces/fabric_normal.png').is_file()
+print("Rivage 3.3 - portée, herbe et relief textile vérifiés")

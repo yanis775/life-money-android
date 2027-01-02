@@ -1,9 +1,11 @@
 Shader "LifeMoney/Ciel" {
+Properties { _CloudField("Champ de vapeur",2D)="gray"{} }
 SubShader {
 Tags {"Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox"}
 Cull Off ZWrite Off
 Pass {
 CGPROGRAM
+#pragma target 3.0
 #pragma vertex vert
 #pragma fragment frag
 #include "UnityCG.cginc"
@@ -12,22 +14,42 @@ struct v2f {float4 pos:SV_POSITION;float3 dir:TEXCOORD0;};
 v2f vert(float4 vertex:POSITION){
     v2f o;o.pos=UnityObjectToClipPos(vertex);o.dir=vertex.xyz;return o;
 }
-float seed(float2 p){return frac(sin(dot(p,float2(31.37,78.71)))*31744.56);}
-float noise2d(float2 p){
-    float2 g=floor(p),a=frac(p);a=a*a*(3-2*a);
-    return lerp(lerp(seed(g),seed(g+float2(1,0)),a.x),lerp(seed(g+float2(0,1)),seed(g+1),a.x),a.y);
+sampler2D _CloudField;
+float vapour(float2 uv){
+    float2 g=floor(uv),a=frac(uv);
+    a=a*a*(3-2*a);
+    return tex2D(_CloudField,(g+a+.5)/256).r;
+}
+float bank(float2 p){
+    float2 q=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
+    return .52*vapour(p)+.29*vapour(q*2.08)+.19*vapour(p*4.4);
 }
 float4 frag(v2f input):SV_Target{
     float3 d=normalize(input.dir);
     float h=saturate(d.y);
-    float3 zenith=lerp(float3(.003,.007,.039),float3(.09,.36,.78),_Cycle.y);
-    float3 sky=lerp(_Horizon.rgb,zenith,sqrt(h));
-    float light=saturate(dot(d,_SunDir.xyz));
-    sky+=float3(1,.79,.51)*_Cycle.y*(.38*pow(light,12)+.72*pow(light,210)+smoothstep(.9994,.9998,light));
-    float2 uv=d.xz/(h+.12)*2+float2(.009,.001)*_Cycle.z;
-    float field=.55*noise2d(uv)+.28*noise2d(uv*2.15)+.17*noise2d(uv*5);
-    float cloud=smoothstep(.48,.73,field+_Cycle.x*.135)*smoothstep(0,.17,h);
-    sky=lerp(sky,float3(.96,.97,1)*(.08+.92*_Cycle.y)*(1-.24*_Cycle.x),cloud);
+    float day=_Cycle.y,storm=_Cycle.x*.5,twilight=_Cycle.w*(1-storm);
+    float facing=dot(d,_SunDir.xyz);
+    float light=saturate(facing);
+    float3 amber=float3(1,.44,.17);
+    float3 zenith=lerp(float3(.003,.007,.026),float3(.047,.245,.62),day);
+    zenith=lerp(zenith,float3(.21,.26,.34)*day,storm*.82);
+    float3 sky=lerp(_Horizon.rgb,zenith,1-exp(-3.9*h));
+    sky+=amber*twilight*exp(-6*h)*(.18+.82*light);
+    sky+=lerp(float3(1,.93,.8),amber,twilight)*day*(1-.82*storm)*
+        (.33*pow(light,10)+.67*pow(light,185)+1.4*smoothstep(.99984,.99995,light));
+    float2 uv=d.xz/(h+.105)*2.8+float2(.009,.001)*_Cycle.z;
+    float2 sunward=_SunDir.xz*.19;
+    float field=bank(uv);
+    float edges=.065*(vapour(uv*9.1)-.5)+.035*(vapour(uv*18.6)-.5);
+    float density=field+edges+.21*storm;
+    float cloud=smoothstep(.506,.684,density)*smoothstep(.012,.19,h);
+    float illumination=saturate(.6+3.4*(field-bank(uv+sunward))-.9*(density-.61));
+    float3 shade=lerp(float3(.27,.34,.45),float3(.99,.97,.94),illumination);
+    shade=lerp(shade,shade*float3(1.38,.68,.44),twilight);
+    shade+=float3(.66,.5,.34)*pow(light,7)*(1-cloud);
+    float veil=smoothstep(.48,.81,vapour(uv*float2(2,7)+_Cycle.z*.013));
+    sky+=veil*.088*day*h;
+    sky=lerp(sky,shade*(.038+.962*day)*(1-.59*storm),cloud);
     return float4(sky,1);
 }
 ENDCG

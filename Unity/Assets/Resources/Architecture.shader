@@ -28,7 +28,9 @@ Shader "LifeMoney/Architecture" {
             if(_Surface==1){
                 float3 p=v.vertex.xyz;
                 float shape=sin(p.x*7+p.y*5)*cos(p.z*8-p.y*4);
-                v.vertex.xyz+=v.normal*(shape*.095);
+                float crown=smoothstep(.85,2.4,p.y);
+                float clump=sin(4.2*p.x+2.6*p.z)*sin(p.y*4.3-p.z*3.1);
+                v.vertex.xyz+=v.normal*((shape*.085+clump*.19)*(.42+.58*crown));
                 v.vertex.x+=.027*sin(_Time.y*1.6+p.z+p.y*1.5);
             }
             o.pos=v.vertex.xyz;
@@ -52,9 +54,10 @@ Shader "LifeMoney/Architecture" {
                 o.Albedo*=mapped(_MainTex,p,weights);
                 if(_Mapped>1.5){
                     float sun=saturate(i.face.y*.52+.48);
-                    o.Albedo*=.57+.56*sun;
+                    float cluster=sin(i.pos.x*2+i.pos.y)*cos(i.pos.z*3-i.pos.y);
+                    o.Albedo*=(.56+.62*sun)*lerp(float3(.78,.93,.91),float3(1.09,1,.77),.5+.5*cluster);
                     o.Smoothness=.16;
-                    o.Emission=o.Albedo*.045*sun;
+                    o.Emission=o.Albedo*float3(.12,.15,.06)*sun*_RivageClimate.y;
                     o.Alpha=1;
                     return;
                 }
@@ -69,12 +72,20 @@ Shader "LifeMoney/Architecture" {
             float3 p0=i.pos;
             if(_Surface==2){
                 float3 detail=tex2D(_MainTex,p0.xz*.067+float2(.33,.68)).rgb;
-                o.Albedo*=lerp(.81,1.26,saturate(detail.g*2.5));
+                float3 second=tex2D(_MainTex,float2(p0.z,-p0.x)*.31+.17).rgb;
+                float patchWeight=saturate(detail.g*2.7);
+                o.Albedo=lerp(o.Albedo,second,.32*patchWeight);
+                o.Albedo*=lerp(float3(.72,.79,.69),float3(1.14,1.06,.92),patchWeight);
                 o.Smoothness=min(o.Smoothness,.32)+.08*wet;
             }
             if(_Surface==3){
                 float puddle=smoothstep(.26,.64,tex2D(_Packed,p0.xz*.087).g)*wet;
-                o.Albedo*=1-.32*wet;
+                float streetAxis=abs(frac(p0.x/48+.5)-.5)<.084?p0.x:p0.z;
+                float lane=abs(frac(streetAxis/48+.5)-.5)*48;
+                float track=1-smoothstep(.16,.47,abs(abs(lane-1.92)-.78));
+                float grain=tex2D(_MainTex,p0.zx*.081+.38).g;
+                o.Albedo*=(.91+.45*grain)*(1-.105*track)*(1-.32*wet);
+                o.Smoothness+=track*.085;
                 o.Smoothness=lerp(o.Smoothness,.88,.36*wet+.58*puddle);
             }
             float3 roomLight=0;
@@ -92,7 +103,11 @@ Shader "LifeMoney/Architecture" {
                     float blind=shade*(.53+.25*cos(uv.y*126));
                     float curtain=1-smoothstep(.04,.10+.16*seed,min(uv.x,1-uv.x));
                     float pleat=curtain*(.49+.18*sin(uv.x*103));
-                    float interior=.11+.29*wall+blind+pleat;
+                    float reveal=smoothstep(0,.12,edge);
+                    float topShadow=.55+.45*smoothstep(.0,.17,1-uv.y);
+                    float interior=(.11+.29*wall+blind+pleat)*topShadow;
+                    float skyLine=smoothstep(-.08,.14,-eye.y);
+                    o.Albedo+=float3(.09,.15,.22)*skyLine*day*reveal;
                     float lit=smoothstep(.49,.54,seed)*(1-day);
                     roomLight=float3(1,.57,.23)*lit*interior*.94;
                     o.Albedo+=float3(.22,.205,.18)*interior;
@@ -109,7 +124,8 @@ Shader "LifeMoney/Architecture" {
             }
             if(_Surface==0&&_Mapped>.5){
                 float foot=1-smoothstep(.05,.65,i.worldPos.y);
-                o.Albedo*=1-.24*foot;
+                float weathering=tex2D(_Packed,p0.xz*.19+p0.y*.12).r;
+                o.Albedo*=1-(.24+.19*(1-weathering))*foot;
                 o.Occlusion*=1-.37*foot;
             }
             o.Emission=roomLight+o.Albedo*_Glow*(_Surface==7?lerp(2.6,.14,day):1);

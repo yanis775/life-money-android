@@ -125,12 +125,14 @@ public sealed partial class RivageDemo {
                 Row(0,"Images par seconde",("30",()=>SetRate(30)),("45",()=>SetRate(45)),("60",()=>SetRate(60)));
                 Row(1,"Hauteur de rendu",("720p",()=>SetRes(0)),("Adaptatif",()=>SetRes(1)),("1440p",()=>SetRes(2)));
                 Row(2,"4K maximum, selon le format d’écran",("UHD fixe",()=>SetRes(3)));
-                Row(3,"Ombres et distance",("Économie",()=>SetLevel(0)),("Équilibré",()=>SetLevel(1)),("Élevé",()=>SetLevel(2)));
-                Row(4,$"{(scene?scene.width:Screen.width)} × {pixels}   •   {d.fps} i/s visées",("Flou "+(d.blur?"oui":"non"),()=>{d.blur=!d.blur;Save();}));break;
+                Row(3,"Ombres et végétation",("Économie",()=>SetLevel(0)),("Équilibré",()=>SetLevel(1)),("Élevé",()=>SetLevel(2)));
+                Row(4,$"{(scene?scene.width:Screen.width)} × {pixels}   •   {d.fps} i/s visées",("Flou "+(d.blur?"oui":"non"),()=>{d.blur=!d.blur;Save();}));
+                Row(5,"Vue du décor · "+(d.shortView?"courte":"maximale"),("Courte",()=>SetView(true)),("Maximale",()=>SetView(false)));break;
             case "Atelier":Assembly();break;
             case "Carte":Map(true);break;
         }
     }
+    void SetView(bool limited){d.shortView=limited;ApplyView();Save();}
     void SetRate(int n){d.fps=n;Quality();Save();}
     void SetRes(int n){d.resolution=n;Quality();Save();}
     void SetLevel(int n){d.quality=n;Quality();Save();}

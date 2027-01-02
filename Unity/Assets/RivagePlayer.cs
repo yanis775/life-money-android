@@ -36,12 +36,27 @@ public static class RivagePlayer
             mesh.colors=colors;
             mesh.uv=uv;
             mesh.uv2=masks;
+            // Keep fabric fixed to the rest pose through skeletal deformation.
+            var clothUV=new Vector2[n];
+            var tangents=new Vector4[n];
+            for(int i=0;i<n;++i)
+                clothUV[i]=new Vector2(points[i].x+.61f*points[i].z,points[i].y);
+            mesh.uv3=clothUV;
             mesh.triangles=faces;
             mesh.RecalculateNormals();
+            var normals=mesh.normals;
+            for(int i=0;i<n;i++){
+                var axis=Mathf.Abs(normals[i].y)>.94f?Vector3.forward:Vector3.up;
+                var t=Vector3.Cross(axis,normals[i]).normalized;
+                tangents[i]=new Vector4(t.x,t.y,t.z,1);
+            }
+            mesh.tangents=tangents;
             mesh.RecalculateBounds();
             var mat=new Material(Resources.Load<Shader>("RivagePlayer"));
             var fabric=Resources.Load<Texture2D>("Surfaces/fabric_albedo");
             if(fabric)mat.SetTexture("_Cloth",fabric);
+            var normalMap=Resources.Load<Texture2D>("Surfaces/fabric_normal");
+            if(normalMap)mat.SetTexture("_FabricRelief",normalMap);
             var actor=new GameObject("Rivage");
             actor.AddComponent<MeshFilter>().sharedMesh=mesh;
             actor.AddComponent<MeshRenderer>().sharedMaterial=mat;

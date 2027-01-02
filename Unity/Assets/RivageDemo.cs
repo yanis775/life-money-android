@@ -168,6 +168,14 @@ public sealed partial class RivageDemo : MonoBehaviour {
         var shader=Resources.Load<Shader>("RivageSky");
         if(!shader||!shader.isSupported)return;
         sky=new Material(shader);
+        var field=new Texture2D(256,256,TextureFormat.RGBA32,true,true);
+        var random=new System.Random(606);
+        var values=new Color32[256*256];
+        for(int i=0;i<values.Length;i++)
+            values[i]=new Color32((byte)random.Next(256),(byte)random.Next(256),(byte)random.Next(256),255);
+        field.SetPixels32(values);field.Apply(true,true);
+        field.wrapMode=TextureWrapMode.Repeat;field.filterMode=FilterMode.Trilinear;
+        sky.SetTexture("_CloudField",field);
         RenderSettings.skybox=sky;view.clearFlags=CameraClearFlags.Skybox;
     }
     void CaptureMap(){
@@ -188,12 +196,20 @@ public sealed partial class RivageDemo : MonoBehaviour {
         RenderSettings.fog=fog;
         }
     }
+    void ApplyView(){
+        // 300 m square, diagonal 424.3 m plus camera boom and skyline.
+        view.farClipPlane=d.shortView?58+d.quality*22:480;
+        RenderSettings.fogEndDistance=view.farClipPlane-2;
+        RenderSettings.fogStartDistance=d.shortView?view.farClipPlane*.48f:142;
+        QualitySettings.shadowDistance=d.shortView?12+9*d.quality:d.quality==2?68:36;
+        QualitySettings.shadowCascades=d.quality==2?2:0;
+        QualitySettings.shadowResolution=d.quality==2?ShadowResolution.High:ShadowResolution.Medium;
+    }
     void Quality(){
         Application.targetFrameRate=d.fps;
-        QualitySettings.vSyncCount=0;QualitySettings.shadowDistance=12+9*d.quality;
+        QualitySettings.vSyncCount=0;
         QualitySettings.shadows=d.quality==0?ShadowQuality.Disable:ShadowQuality.All;
-        view.farClipPlane=58+d.quality*22;RenderSettings.fogEndDistance=view.farClipPlane-2;
-        RenderSettings.fogStartDistance=view.farClipPlane*.48f;
+        ApplyView();
         ResolutionHeight(d.resolution==0?720:d.resolution==1?1080:d.resolution==2?1440:2160);
     }
     void ResolutionHeight(int h){
@@ -304,7 +320,7 @@ public sealed partial class RivageDemo : MonoBehaviour {
         float light=Mathf.Clamp01(Mathf.Sin((d.hour-6)*Mathf.PI/12)*1.5f+.08f);
         Lighting(light);
         if(!Inside&&!grassUnavailable){
-            try{RivageMeadow.Draw(Pos,d.quality);}
+            try{RivageMeadow.Draw(view,d.quality,d.shortView);}
             catch(System.Exception e){grassUnavailable=true;Debug.LogWarning(e.Message);}
         }
         RenderSettings.sun.transform.rotation=Quaternion.Euler(Mathf.Lerp(8,68,light),d.hour*8,0);
@@ -313,11 +329,11 @@ public sealed partial class RivageDemo : MonoBehaviour {
         RenderSettings.ambientSkyColor=Color.Lerp(new Color(.12f,.16f,.26f),new Color(.64f,.72f,.81f),Inside?.7f:light);
         view.backgroundColor=RenderSettings.fogColor=Color.Lerp(new Color(.025f,.055f,.13f),Color.Lerp(new Color(.6f,.78f,.96f),Color.gray,d.weather*.35f),light);
         foreach(var npc in residents){
-            bool visible=(npc.position-Pos).sqrMagnitude<1156;
+            bool visible=!Inside&&(!d.shortView||(npc.position-Pos).sqrMagnitude<1156);
             if(visible!=npc.gameObject.activeSelf)npc.gameObject.SetActive(visible);
         }
         if(sky){
-        sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,0));
+        sky.SetVector("_Cycle",new Vector4(d.weather,light,Time.time,Mathf.Clamp01(1-Mathf.Abs(light-.42f)*2.1f)));
         sky.SetColor("_Horizon",view.backgroundColor);
         sky.SetVector("_SunDir",-RenderSettings.sun.transform.forward);
         }
